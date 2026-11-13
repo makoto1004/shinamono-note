@@ -1,0 +1,10 @@
+# 秘密の情報
+.env
+.env.*
+!.env.example
+# 依存パッケージ・ビルド結果
+node_modules/
+dist/
+# データベースのバックアップ
+*.dump
+*.sql.gz
