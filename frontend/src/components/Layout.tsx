@@ -15,7 +15,7 @@ export default function Layout() {
     <div className="app">
       <header className="app-header">
         <div className="app-header-inner">
-          <span className="app-name">在庫ノート</span>
+          <span className="app-name">sorosoro</span>
           <nav className="app-nav" aria-label="メニュー">
             <NavLink to="/" end>商品一覧</NavLink>
             <NavLink to="/moves/new">入出荷</NavLink>
