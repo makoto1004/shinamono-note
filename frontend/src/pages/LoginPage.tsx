@@ -22,7 +22,7 @@ export default function LoginPage() {
   return (
     <div className="login">
       <form className="login-card form" onSubmit={handleSubmit} noValidate>
-        <h1>sorosoro</h1>
+        <h1>こみせ在庫</h1>
         <p className="lead">店主のアカウントでログインしてください。</p>
         {error && <p className="error-summary" role="alert">{error}</p>}
         <div className="field">

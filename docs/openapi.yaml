@@ -1,9 +1,9 @@
 openapi: 3.1.0
 info:
-  title: sorosoro API
+  title: こみせ在庫 API
   version: 0.1.0
   description: |
-    小さなお店の在庫・商品管理アプリ sorosoro の API（最初の版）。
+    小さなお店の在庫・商品管理アプリ こみせ在庫 の API（最初の版）。
     - 画面（React）と処理（Go）のあいだのやり取りを決める。
     - ログインはクッキー（HttpOnly・Secure・SameSite=Lax）で保つ。ログイン以外の API はログインが必要。
     - 書きかえる API（POST・PATCH）は、Origin ヘッダーが自分のサイトでなければ断る（なりすましの書き込みを防ぐ）。
@@ -251,7 +251,7 @@ components:
     session:
       type: apiKey
       in: cookie
-      name: sorosoro_session
+      name: komise_session
 
   parameters:
     ProductId:
