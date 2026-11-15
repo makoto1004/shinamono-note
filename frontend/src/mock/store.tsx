@@ -86,7 +86,7 @@ type StoreValue = {
   products: Product[];
   movements: Movement[];
   loggedIn: boolean;
-  login: (email: string, password: string) => string | null;
+  login: () => void;
   logout: () => void;
   addProduct: (input: ProductInput) => Result;
   updateProduct: (id: number, input: ProductInput) => Result;
@@ -108,11 +108,9 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     products,
     movements,
     loggedIn,
-    // 試作品では、空でなければどの値でもログインできる
-    login(email, password) {
-      if (!email.trim() || !password) return 'メールアドレスとパスワードを入れてください';
+    // 試作品では、押すだけでログインできる（本物では AWS Cognito でログインする）
+    login() {
       setLoggedIn(true);
-      return null;
     },
     logout() {
       setLoggedIn(false);

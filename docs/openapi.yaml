@@ -1,12 +1,17 @@
 openapi: 3.1.0
 info:
   title: こみせ在庫 API
-  version: 0.1.0
+  version: 0.2.0
   description: |
     小さなお店の在庫・商品管理アプリ こみせ在庫 の API（最初の版）。
     - 画面（React）と処理（Go）のあいだのやり取りを決める。
-    - ログインはクッキー（HttpOnly・Secure・SameSite=Lax）で保つ。ログイン以外の API はログインが必要。
-    - 書きかえる API（POST・PATCH）は、Origin ヘッダーが自分のサイトでなければ断る（なりすましの書き込みを防ぐ）。
+    - ログインは AWS Cognito でほかの自作アプリと共通にする（2026-11-15 決定。業務ルール 7 章）。
+      ログイン・ログアウトの画面と処理は Cognito が受け持つので、この API には作らない。
+    - 画面は Cognito から受け取った通行証（アクセストークン、60 分で切れる）をメモリの中だけに持ち、
+      すべての API に「Authorization: Bearer 通行証」の形で送る。
+    - API（Go）は、通行証の署名・発行元・用途（access）・アプリ・期限を確かめる。だめなら 401 を返す。
+    - クッキーを使わないので、ほかのサイトからのなりすましの書き込み（CSRF）は起きにくい。
+      加えて、CORS（ほかのサイトからの呼び出しの許可）は自分の画面のアドレスだけにする。
     - 削除の API は作らない（業務ルール R5）。
     - 日時は UTC（ISO 8601）で返し、画面で日本時間にする。
     - 業務ルールは docs/business-rules.md、テーブルは database/migrations/0001_init.sql。
@@ -21,51 +26,14 @@ tags:
   - name: 在庫の記録
 
 security:
-  - session: []
+  - cognito: []
 
 paths:
-  /api/login:
-    post:
-      tags: [ログイン]
-      summary: ログインする（S1）
-      security: []
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              type: object
-              required: [email, password]
-              properties:
-                email: { type: string, format: email, maxLength: 254 }
-                password: { type: string, minLength: 1, maxLength: 128 }
-      responses:
-        '204':
-          description: ログインできた。クッキーにログインの印を入れる（7 日で切れる）
-          headers:
-            Set-Cookie: { schema: { type: string } }
-        '401':
-          description: メールアドレスかパスワードが違う（どちらが違うかは教えない）
-          content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } }
-        '422': { $ref: '#/components/responses/ValidationError' }
-        '429':
-          description: 5 回続けて間違えたので 15 分ロック中
-          headers:
-            Retry-After: { description: あと何秒で試せるか, schema: { type: integer } }
-          content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } }
-
-  /api/logout:
-    post:
-      tags: [ログイン]
-      summary: ログアウトする
-      responses:
-        '204': { description: ログインの印を消した }
-        '401': { $ref: '#/components/responses/Unauthorized' }
-
   /api/me:
     get:
       tags: [ログイン]
       summary: ログインしている人を確かめる（画面を開いたとき）
+      description: 通行証の中身から、Cognito の利用者 ID とユーザー名を返す。データベースは見ない
       responses:
         '200':
           description: ログイン中
@@ -73,10 +41,10 @@ paths:
             application/json:
               schema:
                 type: object
-                required: [id, email]
+                required: [sub, username]
                 properties:
-                  id: { type: integer }
-                  email: { type: string }
+                  sub: { type: string, format: uuid, description: Cognito の利用者 ID }
+                  username: { type: string, description: Cognito のユーザー名 }
         '401': { $ref: '#/components/responses/Unauthorized' }
 
   /api/products:
@@ -248,10 +216,11 @@ paths:
 
 components:
   securitySchemes:
-    session:
-      type: apiKey
-      in: cookie
-      name: komise_session
+    cognito:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+      description: AWS Cognito の通行証（アクセストークン）。60 分で切れる
 
   parameters:
     ProductId:
@@ -348,11 +317,9 @@ components:
         stock_after: { type: integer }
         note: { type: [string, 'null'] }
         created_by:
-          type: object
-          required: [id, email]
-          properties:
-            id: { type: integer }
-            email: { type: string }
+          type: string
+          format: uuid
+          description: 記録した人（Cognito の利用者 ID：sub）
         created_at: { type: string, format: date-time }
 
     Error:

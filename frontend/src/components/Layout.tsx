@@ -22,6 +22,10 @@ export default function Layout() {
             <NavLink to="/history">履歴</NavLink>
             <NavLink to="/products/new">商品登録</NavLink>
           </nav>
+          {/* 店舗 IT 管理アプリへのリンク（ログインは Cognito で共通）。試作品では行き先がまだないので押せない */}
+          <a className="link-button" aria-disabled="true" title="試作品では移れません" onClick={(e) => e.preventDefault()} href="#">
+            機器・障害へ
+          </a>
           <button type="button" className="link-button" onClick={() => { logout(); navigate('/login'); }}>
             ログアウト
           </button>
