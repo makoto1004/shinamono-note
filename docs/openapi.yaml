@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: こみせ在庫 API
-  version: 0.2.0
+  version: 0.3.0
   description: |
     小さなお店の在庫・商品管理アプリ こみせ在庫 の API（最初の版）。
     - 画面（React）と処理（Go）のあいだのやり取りを決める。
@@ -66,7 +66,7 @@ paths:
           schema: { type: boolean, default: false }
       responses:
         '200':
-          description: 残り少ない商品を先に、そのあと商品コード順
+          description: 未発注（残り少ない・印なし）→ 入荷待ち（印あり）→ そのほか の順。それぞれの中は商品コード順
           content:
             application/json:
               schema:
@@ -133,6 +133,7 @@ paths:
     patch:
       tags: [商品]
       summary: 販売終了にする・販売を再開する（S4、R5）
+      description: 販売終了にすると、発注済みの印も外す（R9）
       requestBody:
         required: true
         content:
@@ -148,6 +149,37 @@ paths:
           content: { application/json: { schema: { $ref: '#/components/schemas/Product' } } }
         '401': { $ref: '#/components/responses/Unauthorized' }
         '404': { $ref: '#/components/responses/NotFound' }
+        '422': { $ref: '#/components/responses/ValidationError' }
+
+  /api/products/{id}/order:
+    parameters:
+      - $ref: '#/components/parameters/ProductId'
+    patch:
+      tags: [商品]
+      summary: 発注済みの印を付ける・外す（S2、F8・R9）
+      description: |
+        ordered が true なら今の日時を ordered_at にしまう（すでに印があれば日時を新しくする）。
+        false なら ordered_at を空にする。入荷を記録したときは、この API を呼ばなくても自動で外れる。
+        発注の数・発注書は 2つ目の版で作る。
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [ordered]
+              additionalProperties: false
+              properties:
+                ordered: { type: boolean }
+      responses:
+        '200':
+          description: 切り替えた
+          content: { application/json: { schema: { $ref: '#/components/schemas/Product' } } }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409':
+          description: 販売終了の商品は発注済みにできない。error.code は PRODUCT_ENDED
+          content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } }
         '422': { $ref: '#/components/responses/ValidationError' }
 
   /api/stock-movements:
@@ -188,6 +220,8 @@ paths:
       description: |
         商品の行をロックして（ほかの操作を待たせて）から、在庫の確認 → 在庫の更新 → 記録の追加を
         1 つのまとまり（トランザクション）で行う。2 つの端末から同時に出荷しても在庫はマイナスにならない。
+        入荷（in）のときは、同じまとまりの中で発注済みの印（ordered_at）を空にする（R9）。
+        訂正（R7）も、反対の種類の記録としてこの API で足す（メモに「訂正：元の記録の日時」）。
       requestBody:
         required: true
         content:
@@ -237,7 +271,7 @@ components:
 
     Product:
       type: object
-      required: [id, code, name, stock, reorder_point, supplier, cost_price, stock_value, status, is_low, created_at, updated_at]
+      required: [id, code, name, stock, reorder_point, supplier, cost_price, stock_value, status, is_low, ordered_at, order_state, created_at, updated_at]
       properties:
         id: { type: integer }
         code: { type: string, maxLength: 32 }
@@ -253,14 +287,26 @@ components:
         is_low:
           type: boolean
           description: 販売中で、在庫 ≦ 発注点 なら true（R4）
+        ordered_at:
+          type: [string, 'null']
+          format: date-time
+          description: 発注済みの印を付けた日時。印がなければ null（R9）
+        order_state:
+          type: string
+          enum: [unordered, waiting, none]
+          description: |
+            一覧での分け方（R9）。unordered＝未発注（残り少ない・印なし）、
+            waiting＝入荷待ち（印あり）、none＝そのほか
         created_at: { type: string, format: date-time }
         updated_at: { type: string, format: date-time }
 
     ProductSummary:
       type: object
-      required: [low_count, active_count, stock_value_total, missing_price_count]
+      required: [low_count, unordered_count, waiting_count, active_count, stock_value_total, missing_price_count]
       properties:
         low_count: { type: integer, description: 販売中で残り少ない商品の数 }
+        unordered_count: { type: integer, description: 未発注（残り少ない・印なし）の商品の数 }
+        waiting_count: { type: integer, description: 入荷待ち（印あり）の商品の数 }
         active_count: { type: integer, description: 販売中の商品の数 }
         stock_value_total: { type: integer, description: 販売中の商品の在庫の金額の合計 }
         missing_price_count: { type: integer, description: 仕入れ価格がなく、合計に入っていない商品の数 }
