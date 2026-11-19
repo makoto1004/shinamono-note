@@ -1,6 +1,15 @@
-// 在庫の履歴（F5）。新しい順に表示する
-import { useSearchParams } from 'react-router-dom';
-import { KIND_LABEL, useStore } from '../mock/store';
+// 在庫の履歴（F5）。新しい順に、日付ごとにまとめて表示する。間違えた記録は［訂正］から反対の記録を足す（R7）
+import { Link, useSearchParams } from 'react-router-dom';
+import { canCorrect, isCorrected, KIND_LABEL, useStore, type Movement } from '../mock/store';
+
+const WEEK = ['日', '月', '火', '水', '木', '金', '土'];
+
+// '2026-11-19' → '11月19日（木）'
+function dayLabel(d: string): string {
+  const [y, m, day] = d.split('-').map(Number);
+  const w = WEEK[new Date(y, m - 1, day).getDay()];
+  return `${m}月${day}日（${w}）`;
+}
 
 export default function HistoryPage() {
   const { products, movements } = useStore();
@@ -10,6 +19,15 @@ export default function HistoryPage() {
   const rows = movements
     .filter((m) => !productId || m.productId === Number(productId))
     .sort((a, b) => b.createdAt.localeCompare(a.createdAt) || b.id - a.id);
+
+  // 日付ごとにまとめる（並びは新しい日から）
+  const days: { date: string; items: Movement[] }[] = [];
+  for (const m of rows) {
+    const date = m.createdAt.slice(0, 10);
+    const last = days[days.length - 1];
+    if (last && last.date === date) last.items.push(m);
+    else days.push({ date, items: [m] });
+  }
 
   const nameOf = (id: number) => products.find((p) => p.id === id)?.name ?? '（不明）';
 
@@ -29,21 +47,42 @@ export default function HistoryPage() {
         </select>
       </div>
 
-      {rows.length === 0 ? (
+      {days.length === 0 ? (
         <p className="empty">まだ記録がありません。</p>
       ) : (
-        <ul className="history">
-          {rows.map((m) => (
-            <li key={m.id} className={`history-item ${m.kind}`}>
-              <span className="when">{m.createdAt.replace('T', ' ')}</span>
-              <span className={`badge kind-${m.kind}`}>{KIND_LABEL[m.kind]}</span>
-              <span className="what">{nameOf(m.productId)}</span>
-              <span className="qty">{m.kind === 'out' ? '−' : '＋'}{m.quantity} 個</span>
-              <span className="after">→ 在庫 {m.stockAfter} 個</span>
-              {m.note && <span className="note">{m.note}</span>}
-            </li>
-          ))}
-        </ul>
+        days.map((day) => {
+          // 合計は入荷と出荷だけ（登録時の在庫は入れない）
+          const inSum = day.items.filter((m) => m.kind === 'in').reduce((s, m) => s + m.quantity, 0);
+          const outSum = day.items.filter((m) => m.kind === 'out').reduce((s, m) => s + m.quantity, 0);
+          return (
+            <section key={day.date} className="day">
+              <h2 className="day-head">
+                {dayLabel(day.date)}
+                <span className="day-sum">
+                  {inSum > 0 && <span className="sum-in">入荷 ＋{inSum}</span>}
+                  {outSum > 0 && <span className="sum-out">出荷 −{outSum}</span>}
+                </span>
+              </h2>
+              <ul className="history">
+                {day.items.map((m) => (
+                  <li key={m.id} className={`history-item ${m.kind}`}>
+                    <span className="when">{m.createdAt.slice(11)}</span>
+                    <span className={`badge kind-${m.kind}`}>{KIND_LABEL[m.kind]}</span>
+                    <span className="what">{nameOf(m.productId)}</span>
+                    <span className="qty">{m.kind === 'out' ? '−' : '＋'}{m.quantity} 個</span>
+                    <span className="after">→ 在庫 {m.stockAfter} 個</span>
+                    {m.correctsId !== null && <span className="badge fix">訂正の記録</span>}
+                    {isCorrected(m, movements) && <span className="badge fixed">訂正済み</span>}
+                    {canCorrect(m, movements, products) && (
+                      <Link to={`/moves/new?corrects=${m.id}`} className="button small ghost fix-button">訂正</Link>
+                    )}
+                    {m.note && <span className="note">{m.note}</span>}
+                  </li>
+                ))}
+              </ul>
+            </section>
+          );
+        })
       )}
     </section>
   );
