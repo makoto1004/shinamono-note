@@ -222,6 +222,7 @@ paths:
         1 つのまとまり（トランザクション）で行う。2 つの端末から同時に出荷しても在庫はマイナスにならない。
         入荷（in）のときは、同じまとまりの中で発注済みの印（ordered_at）を空にする（R9）。
         訂正（R7）も、反対の種類の記録としてこの API で足す（メモに「訂正：元の記録の日時」）。
+        訂正のときは corrects_id に、直したもとの記録の id を入れる（2026-11-19 に追加）。
       requestBody:
         required: true
         content:
@@ -245,6 +246,7 @@ paths:
             記録できない。error.code で理由を返す。
             - INSUFFICIENT_STOCK：在庫より多い出荷（R1）。error.current_stock に今の在庫
             - PRODUCT_ENDED：販売終了の商品
+            - INVALID_CORRECTION：訂正のもとが登録の記録・別の商品の記録・同じ向きの種類（R7）
           content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } }
         '422': { $ref: '#/components/responses/ValidationError' }
 
@@ -349,10 +351,13 @@ components:
           enum: [in, out]
         quantity: { type: integer, minimum: 1, maximum: 999999 }
         note: { type: [string, 'null'], maxLength: 200, description: 訂正のときは「訂正」と書く（R7） }
+        corrects_id:
+          type: [integer, 'null']
+          description: 訂正のときだけ、直したもとの記録の id（R7）。同じ商品の入荷・出荷の記録で、種類は反対にする
 
     StockMovement:
       type: object
-      required: [id, product_id, product_code, product_name, kind, quantity, stock_after, note, created_by, created_at]
+      required: [id, product_id, product_code, product_name, kind, quantity, stock_after, note, corrects_id, is_corrected, created_by, created_at]
       properties:
         id: { type: integer }
         product_id: { type: integer }
@@ -362,6 +367,12 @@ components:
         quantity: { type: integer }
         stock_after: { type: integer }
         note: { type: [string, 'null'] }
+        corrects_id:
+          type: [integer, 'null']
+          description: 訂正の記録なら、直したもとの記録の id。ふつうの記録は null
+        is_corrected:
+          type: boolean
+          description: この記録を直す訂正の記録が 1 件以上あれば true（履歴に「訂正済み」と出す）
         created_by:
           type: string
           format: uuid

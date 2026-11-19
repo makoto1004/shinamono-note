@@ -1,0 +1,24 @@
+# 開発用のデータベース（PostgreSQL）を Docker で動かす
+# 使い方：.env.example をコピーして .env を作り、パスワードを決めてから `docker compose up -d`
+# このパソコンの中（127.0.0.1）からだけつながるようにしている
+services:
+  db:
+    image: postgres:17
+    environment:
+      POSTGRES_DB: sorosoro
+      POSTGRES_USER: sorosoro
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?.env に POSTGRES_PASSWORD を書いてください}
+      TZ: UTC
+    ports:
+      - "127.0.0.1:${POSTGRES_PORT:-5433}:5432"
+    volumes:
+      - db-data:/var/lib/postgresql/data
+      - ./database/migrations:/docker-entrypoint-initdb.d:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U sorosoro -d sorosoro"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+volumes:
+  db-data:
