@@ -58,13 +58,12 @@ export default function ProductListPage() {
         <Link to="/products/new" className="button primary">商品を登録</Link>
       </div>
 
-      <div className="tabs" role="tablist" aria-label="絞り込み">
+      <div className="tabs" role="group" aria-label="絞り込み">
         {tabs.map((t) => (
           <button
             key={t.key}
             type="button"
-            role="tab"
-            aria-selected={tab === t.key}
+            aria-pressed={tab === t.key}
             className={`tab tab-${t.key} ${tab === t.key ? 'on' : ''}`}
             onClick={() => setTab(t.key)}
           >

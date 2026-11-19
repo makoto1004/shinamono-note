@@ -31,7 +31,7 @@ try {
   await login(page);
 
   // 1. 一覧のタブの件数（初めのデータ）
-  const tabText = async (name) => (await page.getByRole('tab', { name: new RegExp(name) }).innerText()).replace(/\s/g, '');
+  const tabText = async (name) => (await page.locator('.tabs button', { hasText: name }).innerText()).replace(/\s/g, '');
   check('タブ：すべて 5', (await tabText('すべて')) === 'すべて5');
   check('タブ：未発注 2', (await tabText('未発注')) === '未発注2');
   check('タブ：入荷待ち 1', (await tabText('入荷待ち')) === '入荷待ち1');
@@ -87,6 +87,35 @@ try {
   await go(page, '/history?product=4');
   check('もとの記録が「訂正済み」', (await page.locator('.badge.fixed').count()) === 1);
   check('［訂正］が消える', (await page.getByRole('link', { name: '訂正' }).count()) === 0);
+  // 6b. 訂正済みの記録の URL をもう一度開くと、訂正の形では開かない（記録 7 は上で訂正した）
+  await go(page, '/moves/new?corrects=7');
+  check('訂正済みの記録は「訂正できない」と出る', await page.getByText('この記録は訂正済みか').isVisible());
+
+  // 6c. 入荷待ちの商品の出荷を訂正（入荷）しても、発注済みの印は外れない（R9）。GD-102 は在庫 7・発注点 7
+  await go(page, '/');
+  await page.locator('.product', { hasText: 'GD-102' }).getByRole('button', { name: '発注済みにする' }).click();
+  await go(page, '/moves/new?product=5');
+  await page.getByRole('button', { name: /出荷（減らす）/ }).click();
+  await page.locator('#quantity').fill('1');
+  await page.getByRole('button', { name: '記録する' }).click();
+  await go(page, '/history?product=5');
+  await page.getByRole('link', { name: '訂正' }).first().click();
+  await page.getByRole('button', { name: '記録する' }).click();
+  await go(page, '/');
+  check('訂正の入荷では印が外れない', (await page.locator('.product', { hasText: 'GD-102' }).locator('.badge.waiting').count()) === 1);
+
+  // 6d. ［記録する］の二度押しで「保存はしていません」が出ない
+  await go(page, '/moves/new?product=3');
+  await page.getByRole('button', { name: /入荷（増やす）/ }).click();
+  await page.getByRole('button', { name: '記録する' }).dblclick();
+  check('二度押しでエラーが出ない', (await page.locator('.error-summary').count()) === 0);
+
+  // 6e. S7 で絞り込みで隠れた行のエラーが見える
+  await go(page, '/moves/bulk');
+  await page.locator('#q-1').fill('999');
+  await page.locator('.bulk-search').fill('ほうじ');
+  await page.getByRole('button', { name: '確かめる' }).click();
+  check('隠れていたエラーの行が見える', await page.locator('.bulk-row.has-error').isVisible());
   await page.close();
 
   // 7. 幅 375px で横にはみ出さない
@@ -96,6 +125,13 @@ try {
     await go(sp, path);
     const w = await sp.evaluate(() => document.documentElement.scrollWidth);
     check(`幅 375px：${path}`, w <= 375, `scrollWidth ${w}`);
+    // 押せる所の高さは 44px 以上（画面設計書 4 章）
+    const low = await sp.evaluate(() => [...document.querySelectorAll('button, a, input, select')]
+      .filter((el) => el.offsetParent !== null && !el.closest('.product-title'))
+      // チェックボックスは、包んでいるラベル全体を押せるので、ラベルの高さで測る
+      .filter((el) => (el.matches('input[type=checkbox]') && el.closest('label') ? el.closest('label') : el).getBoundingClientRect().height < 44)
+      .map((el) => (el.textContent || el.getAttribute('aria-label') || el.tagName).trim().slice(0, 12)));
+    check(`高さ 44px 以上：${path}`, low.length === 0, low.join('・'));
   }
 } finally {
   await browser.close();

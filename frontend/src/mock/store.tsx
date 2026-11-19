@@ -207,8 +207,8 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       if (stockAfter < 0) {
         return { ok: false, errors: { quantity: `在庫が足りません。今の在庫は ${product.stock} 個です（R1）` } };
       }
-      // 入荷すると発注済みの印が外れる（R9）
-      const unmarked = kind === 'in' && product.orderedAt !== null;
+      // 入荷すると発注済みの印が外れる（R9）。訂正の入荷は品物が届いたわけではないので外さない
+      const unmarked = kind === 'in' && correctsId === null && product.orderedAt !== null;
       setProducts(products.map((p) => p.id === productId ? { ...p, stock: stockAfter, orderedAt: unmarked ? null : p.orderedAt } : p));
       setMovements([...movements, { id: nextId(movements), productId, kind, quantity, stockAfter, note: note.trim(), createdAt: nowText(), correctsId }]);
       return { ok: true, id: productId, unmarked };

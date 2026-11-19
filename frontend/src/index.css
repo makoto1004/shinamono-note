@@ -53,7 +53,7 @@ a { color: var(--accent); }
 .app-header-inner { max-width: 960px; margin: 0 auto; padding: 10px 16px; display: flex; align-items: center; gap: 16px; flex-wrap: wrap; }
 .app-name { font-weight: 700; color: var(--accent); }
 .app-nav { display: flex; gap: 4px; flex: 1; flex-wrap: wrap; }
-.app-nav a { padding: 8px 12px; border-radius: 8px; color: var(--ink); text-decoration: none; }
+.app-nav a { min-height: 44px; display: inline-flex; align-items: center; justify-content: center; padding: 8px 12px; border-radius: 8px; color: var(--ink); text-decoration: none; }
 .app-nav a.active { background: var(--accent-soft); color: var(--accent); font-weight: 700; }
 .app-main { flex: 1; width: 100%; max-width: 960px; margin: 0 auto; padding: 20px 16px 40px; }
 .app-footer { text-align: center; color: var(--muted); font-size: 0.8rem; padding: 12px 16px 20px; }
@@ -71,7 +71,7 @@ a { color: var(--accent); }
 .button.small { min-height: 44px; padding: 0 12px; font-size: 0.9rem; }
 .button.danger { border-color: var(--danger); color: var(--danger); background: transparent; }
 .button.wide { width: 100%; }
-.link-button { background: none; border: none; color: var(--muted); font: inherit; cursor: pointer; text-decoration: underline; padding: 8px; }
+.link-button { min-height: 44px; display: inline-flex; align-items: center; background: none; border: none; color: var(--muted); font: inherit; cursor: pointer; text-decoration: underline; padding: 8px; }
 
 /* 一覧の上のまとめ */
 .summary { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; margin-bottom: 16px; }
@@ -85,7 +85,7 @@ a { color: var(--accent); }
 
 .filters { display: flex; gap: 12px; align-items: center; flex-wrap: wrap; margin-bottom: 12px; }
 .filters input[type='search'], .filters select { flex: 1; min-width: 220px; }
-.check { display: inline-flex; gap: 6px; align-items: center; color: var(--muted); }
+.check { display: inline-flex; gap: 6px; align-items: center; color: var(--muted); min-height: 44px; cursor: pointer; }
 
 /* 商品の行 */
 .product-list, .history { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
@@ -99,7 +99,7 @@ a { color: var(--accent); }
 .product .name { color: var(--ink); text-decoration: none; }
 .chevron { color: var(--muted); font-size: 1.4rem; }
 .order-mark { font-size: 0.8rem; color: var(--muted); display: flex; align-items: center; gap: 4px; }
-.link-button.small { padding: 4px 6px; font-size: 0.8rem; }
+.link-button.small { padding: 4px 8px; font-size: 0.8rem; }
 .badge.waiting { background: var(--line); color: var(--muted); }
 
 /* 絞り込みのタブ */

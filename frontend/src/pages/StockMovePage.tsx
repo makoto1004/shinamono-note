@@ -1,8 +1,8 @@
 // 入荷・出荷の記録（F4）。在庫より多くは出荷できない（R1）。数は 1 以上（R6）
 // 記録したあとも画面に残り、続けて記録できる（R10）。訂正から開いたときは反対の記録を入れておく（R7）
-import { useState, type FormEvent } from 'react';
-import { useSearchParams } from 'react-router-dom';
-import { KIND_LABEL, useStore, type FieldErrors } from '../mock/store';
+import { useRef, useState, type FormEvent } from 'react';
+import { Link, useSearchParams } from 'react-router-dom';
+import { canCorrect, KIND_LABEL, useStore, type FieldErrors } from '../mock/store';
 
 // '2026-11-12T17:10' → '11/12 17:10'
 function shortDateTime(s: string): string {
@@ -22,8 +22,13 @@ function StockMoveForm({ params }: { params: URLSearchParams }) {
   const active = products.filter((p) => p.active);
 
   // 訂正から開いたとき（?corrects=記録の id）
-  const original = movements.find((m) => m.id === Number(params.get('corrects')));
-  const correcting = original && original.kind !== 'initial' ? original : undefined;
+  // 訂正済み・販売終了などで訂正できない記録なら、訂正の形では開かない（ブラウザの「戻る」で開いたときなど）
+  const correctsParam = params.get('corrects');
+  const original = movements.find((m) => m.id === Number(correctsParam));
+  const correcting = original && canCorrect(original, movements, products) ? original : undefined;
+  const cannotCorrect = correctsParam !== null && !correcting;
+  // 二度押しで、空の商品のまま送られないようにする（業務ルール 6 章）
+  const submitting = useRef(false);
 
   const [productId, setProductId] = useState(correcting ? String(correcting.productId) : (params.get('product') ?? ''));
   const [kind, setKind] = useState<'in' | 'out'>(correcting ? (correcting.kind === 'in' ? 'out' : 'in') : 'in');
@@ -46,12 +51,16 @@ function StockMoveForm({ params }: { params: URLSearchParams }) {
 
   function handleSubmit(e: FormEvent) {
     e.preventDefault();
+    if (submitting.current) return;
     const r = recordMovement(Number(productId), kind, quantity, note, correctsId);
     if (!r.ok) {
       setErrors(r.errors);
       setMessage('');
       return;
     }
+    // 記録した直後の少しの間は、次の送信を受け付けない（本番では API の返事を待つ間、ボタンを押せなくする）
+    submitting.current = true;
+    window.setTimeout(() => { submitting.current = false; }, 600);
     const text = `「${product?.name}」を${KIND_LABEL[kind]}しました（${quantity.trim()} 個）。`;
     setMessage(r.unmarked ? `${text}発注済みの印を外しました。` : text);
     setErrors({});
@@ -68,6 +77,11 @@ function StockMoveForm({ params }: { params: URLSearchParams }) {
     <section className="narrow">
       <h1>入荷・出荷を記録</h1>
       {message && <p className="flash" role="status">{message}</p>}
+      {cannotCorrect && (
+        <p className="notice" role="note">
+          この記録は訂正済みか、訂正できない記録です。<Link to="/history">履歴で確かめる</Link>
+        </p>
+      )}
       {correctsId !== null && (
         <p className="notice" role="note">訂正の記録です。数を確かめてから記録してください。</p>
       )}
@@ -76,13 +90,13 @@ function StockMoveForm({ params }: { params: URLSearchParams }) {
 
         <div className={`field ${errors.productId ? 'has-error' : ''}`}>
           <label htmlFor="product">商品<span className="req">必須</span></label>
-          <select id="product" value={productId} onChange={(e) => setProductId(e.target.value)} disabled={correctsId !== null}>
+          <select id="product" aria-describedby={errors.productId ? 'product-error' : undefined} value={productId} onChange={(e) => setProductId(e.target.value)} disabled={correctsId !== null}>
             <option value="">選んでください</option>
             {active.map((p) => (
               <option key={p.id} value={p.id}>{p.code}　{p.name}（在庫 {p.stock}）</option>
             ))}
           </select>
-          {errors.productId && <p className="error">{errors.productId}</p>}
+          {errors.productId && <p className="error" id="product-error">{errors.productId}</p>}
         </div>
 
         <fieldset className="field">
@@ -101,10 +115,10 @@ function StockMoveForm({ params }: { params: URLSearchParams }) {
           <label htmlFor="quantity">数<span className="req">必須</span></label>
           <div className="stepper">
             <button type="button" aria-label="1 減らす" onClick={() => step(-1)} disabled={q !== null && q <= 1}>−</button>
-            <input id="quantity" inputMode="numeric" value={quantity} onChange={(e) => setQuantity(e.target.value)} aria-invalid={Boolean(errors.quantity)} />
+            <input id="quantity" inputMode="numeric" value={quantity} onChange={(e) => setQuantity(e.target.value)} aria-invalid={Boolean(errors.quantity)} aria-describedby={errors.quantity ? 'quantity-error' : undefined} />
             <button type="button" aria-label="1 増やす" onClick={() => step(1)} disabled={plusDisabled}>＋</button>
           </div>
-          {errors.quantity && <p className="error">{errors.quantity}</p>}
+          {errors.quantity && <p className="error" id="quantity-error">{errors.quantity}</p>}
         </div>
 
         <div className="field">

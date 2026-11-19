@@ -1,6 +1,6 @@
 // S7 まとめて出荷（F4・R10）。閉店後に、その日に売れた数をまとめて入れ、確かめてから一度に記録する
 // 全部か、1つも記録しない（1行でもエラーなら記録しない）
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useStore, type BulkLine } from '../mock/store';
 
@@ -28,6 +28,8 @@ export default function BulkOutPage() {
   const [rowErrors, setRowErrors] = useState<Record<number, string>>({});
   const [message, setMessage] = useState('');
   const [confirmLines, setConfirmLines] = useState<BulkLine[] | null>(null);
+  // 二度押しで二重に記録しない（業務ルール 6 章）
+  const saving = useRef(false);
 
   const rows = () => active.map((p) => ({ productId: p.id, quantityText: quantities[p.id] ?? '' }));
   const q = query.trim().toLowerCase();
@@ -44,6 +46,8 @@ export default function BulkOutPage() {
     if (!r.ok) {
       setRowErrors(r.rowErrors);
       setMessage(r.message ?? '入力を直してください。記録はしていません。');
+      // 絞り込みで隠れたエラーの行も見えるように、検索を空にする
+      if (Object.keys(r.rowErrors).length) setQuery('');
       return;
     }
     setRowErrors({});
@@ -52,12 +56,15 @@ export default function BulkOutPage() {
   }
 
   function save() {
+    if (saving.current) return;
+    saving.current = true;
     const r = recordBulkOut(rows(), note);
     if (!r.ok) {
       // 確かめたあとに在庫が変わったときなど
       setRowErrors(r.rowErrors);
       setMessage(r.message ?? '入力を直してください。記録はしていません。');
       setConfirmLines(null);
+      saving.current = false;
       return;
     }
     navigate('/', { state: { message: `${r.count} 件の出荷を記録しました（${note.trim()}）` } });
@@ -119,8 +126,9 @@ export default function BulkOutPage() {
               value={quantities[p.id] ?? ''}
               onChange={(e) => setQuantities({ ...quantities, [p.id]: e.target.value })}
               aria-invalid={Boolean(rowErrors[p.id])}
+              aria-describedby={rowErrors[p.id] ? `err-${p.id}` : undefined}
             />
-            {rowErrors[p.id] && <p className="error bulk-error">{rowErrors[p.id]}</p>}
+            {rowErrors[p.id] && <p className="error bulk-error" id={`err-${p.id}`}>{rowErrors[p.id]}</p>}
           </li>
         ))}
       </ul>
