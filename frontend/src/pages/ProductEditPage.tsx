@@ -22,8 +22,12 @@ export default function ProductEditPage() {
     <section className="narrow">
       <h1>商品を編集</h1>
       <div className="current-stock">
-        <span>今の在庫：<strong>{product.stock} 個</strong></span>
-        {product.active && <Link to={`/moves/new?product=${product.id}`}>在庫を増やす・減らすときは「入出荷」へ</Link>}
+        <span>{product.code}　{product.name}</span>
+        <span>今の在庫：<strong>{product.stock} 個</strong>（在庫はここでは直せません）</span>
+        <div className="edit-actions">
+          {product.active && <Link to={`/moves/new?product=${product.id}`} className="button small">入出荷</Link>}
+          <Link to={`/history?product=${product.id}`} className="button small ghost">履歴を見る</Link>
+        </div>
       </div>
       <ProductForm
         key={product.id}

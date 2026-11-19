@@ -68,7 +68,7 @@ a { color: var(--accent); }
 .button { display: inline-flex; align-items: center; justify-content: center; min-height: 44px; padding: 0 16px; border-radius: 8px; border: 1px solid var(--line); background: var(--surface); color: var(--ink); font: inherit; font-weight: 700; text-decoration: none; cursor: pointer; }
 .button.primary { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); }
 .button.ghost { background: transparent; }
-.button.small { min-height: 38px; padding: 0 12px; font-size: 0.9rem; }
+.button.small { min-height: 44px; padding: 0 12px; font-size: 0.9rem; }
 .button.danger { border-color: var(--danger); color: var(--danger); background: transparent; }
 .button.wide { width: 100%; }
 .link-button { background: none; border: none; color: var(--muted); font: inherit; cursor: pointer; text-decoration: underline; padding: 8px; }
@@ -150,6 +150,8 @@ input, select { font: inherit; color: var(--ink); background: var(--surface); bo
 .preview { background: var(--surface); border: 1px dashed var(--line); border-radius: 8px; padding: 10px 14px; font-weight: 700; font-variant-numeric: tabular-nums; margin: 0; }
 .preview.bad { color: var(--danger); border-color: var(--danger); }
 .current-stock { display: flex; flex-direction: column; gap: 2px; background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); padding: 10px 14px; margin-bottom: 16px; }
+.edit-actions { display: flex; gap: 8px; margin-top: 6px; }
+.edit-actions .button { flex: 1; }
 .danger-zone { margin-top: 32px; padding-top: 16px; border-top: 1px solid var(--line); }
 .danger-zone p { color: var(--muted); }
 
