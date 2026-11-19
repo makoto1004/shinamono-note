@@ -1,4 +1,4 @@
-/* こみせ在庫（試作品）の見た目。色は :root の変数で決める */
+/* mise & ざいこ（試作品）の見た目。色は :root の変数で決める */
 :root {
   --bg: #f6f5f1;
   --surface: #ffffff;
@@ -90,7 +90,28 @@ a { color: var(--accent); }
 /* 商品の行 */
 .product-list, .history { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
 .product { background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); padding: 12px 14px; display: grid; grid-template-columns: 1fr auto auto; gap: 12px; align-items: center; }
-.product.low { border-left: 6px solid var(--warn); }
+.product { cursor: pointer; grid-template-columns: 1fr auto auto 16px; }
+.product:hover { border-color: var(--accent); }
+.product.state-unordered { border-left: 6px solid var(--warn); }
+.product.state-unordered .stock-number { color: var(--warn); }
+.product.state-waiting { border-left: 6px solid var(--line); }
+.product.state-waiting .stock-number { color: var(--muted); }
+.product .name { color: var(--ink); text-decoration: none; }
+.chevron { color: var(--muted); font-size: 1.4rem; }
+.order-mark { font-size: 0.8rem; color: var(--muted); display: flex; align-items: center; gap: 4px; }
+.link-button.small { padding: 4px 6px; font-size: 0.8rem; }
+.badge.waiting { background: var(--line); color: var(--muted); }
+
+/* 絞り込みのタブ */
+.tabs { display: flex; gap: 6px; margin-bottom: 10px; flex-wrap: wrap; }
+.tab { min-height: 44px; padding: 0 16px; border-radius: 999px; border: 1px solid var(--line); background: var(--surface); color: var(--ink); font: inherit; font-weight: 700; cursor: pointer; display: inline-flex; align-items: center; gap: 8px; }
+.tab.on { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); }
+.tab-count { font-variant-numeric: tabular-nums; background: var(--bg); color: var(--ink); border-radius: 999px; padding: 0 8px; font-size: 0.85rem; }
+.tab-unordered .tab-count { background: var(--warn-soft); color: var(--warn); }
+.tab.on .tab-count { background: var(--accent-ink); color: var(--accent); }
+.summary-line { margin: 0 0 2px; font-variant-numeric: tabular-nums; }
+.note-line, .muted { color: var(--muted); font-size: 0.8rem; }
+.note-line { margin-bottom: 12px; }
 .product.ended { opacity: 0.6; }
 .product-title { display: flex; gap: 8px; align-items: baseline; flex-wrap: wrap; }
 .code { color: var(--muted); font-size: 0.85rem; font-variant-numeric: tabular-nums; }
@@ -155,6 +176,8 @@ input, select { font: inherit; color: var(--ink); background: var(--surface); bo
   .summary { grid-template-columns: 1fr 1fr; }
   .summary-item.alert { grid-column: 1 / -1; }
   .product { grid-template-columns: 1fr auto; }
+  .chevron { display: none; }
+  .tab { flex: 1; justify-content: center; padding: 0 8px; }
   .product-actions { grid-column: 1 / -1; }
   .product-actions .button { flex: 1; }
   .app-header-inner { gap: 4px 12px; padding: 8px 12px; }

@@ -1,26 +1,55 @@
-// 商品一覧（F1）。残り少ない商品が目に入るようにする（R4）
-import { useState } from 'react';
-import { Link } from 'react-router-dom';
-import { isLow, stockValue, useStore, yen } from '../mock/store';
+// 商品一覧（F1・F8）。未発注・入荷待ちが目に入るようにする（R4・R9）
+import { useState, type MouseEvent } from 'react';
+import { Link, useNavigate } from 'react-router-dom';
+import { orderState, stockValue, useStore, yen, type OrderState, type Product } from '../mock/store';
+
+type Tab = 'all' | 'unordered' | 'waiting';
+
+const STATE_ORDER: Record<OrderState, number> = { unordered: 0, waiting: 1, none: 2 };
+
+// '2026-11-18' → '11/18'
+function shortDate(d: string): string {
+  const [, m, day] = d.split('-');
+  return `${Number(m)}/${Number(day)}`;
+}
 
 export default function ProductListPage() {
-  const { products } = useStore();
+  const { products, setOrdered } = useStore();
+  const navigate = useNavigate();
   const [query, setQuery] = useState('');
-  const [lowOnly, setLowOnly] = useState(false);
+  const [tab, setTab] = useState<Tab>('all');
   const [showEnded, setShowEnded] = useState(false);
 
   const active = products.filter((p) => p.active);
-  const lowCount = active.filter(isLow).length;
+  const unordered = active.filter((p) => orderState(p) === 'unordered').length;
+  const waiting = active.filter((p) => orderState(p) === 'waiting').length;
   const total = active.reduce((sum, p) => sum + (stockValue(p) ?? 0), 0);
   const noPrice = active.filter((p) => p.costPrice === null).length;
 
   const q = query.trim().toLowerCase();
   const rows = products
     .filter((p) => showEnded || p.active)
-    .filter((p) => !lowOnly || (p.active && isLow(p)))
+    .filter((p) => tab === 'all' || orderState(p) === tab)
     .filter((p) => !q || p.name.toLowerCase().includes(q) || p.code.toLowerCase().includes(q))
-    // 残り少ない商品を上に
-    .sort((a, b) => Number(b.active && isLow(b)) - Number(a.active && isLow(a)) || a.code.localeCompare(b.code));
+    // 未発注 → 入荷待ち → そのほか。それぞれの中は商品コード順
+    .sort((a, b) => STATE_ORDER[orderState(a)] - STATE_ORDER[orderState(b)] || a.code.localeCompare(b.code));
+
+  const tabs: { key: Tab; label: string; count: number }[] = [
+    { key: 'all', label: 'すべて', count: active.length },
+    { key: 'unordered', label: '未発注', count: unordered },
+    { key: 'waiting', label: '入荷待ち', count: waiting },
+  ];
+
+  // カードのボタン以外を押したら編集画面へ
+  function openEdit(p: Product) {
+    navigate(`/products/${p.id}/edit`);
+  }
+  function stop(e: MouseEvent) {
+    e.stopPropagation();
+  }
+  function unmark(p: Product) {
+    if (window.confirm(`「${p.name}」の発注済みの印を外しますか？`)) setOrdered(p.id, false);
+  }
 
   return (
     <section>
@@ -29,22 +58,25 @@ export default function ProductListPage() {
         <Link to="/products/new" className="button primary">商品を登録</Link>
       </div>
 
-      <div className="summary">
-        <button type="button" className={`summary-item alert ${lowOnly ? 'on' : ''}`} onClick={() => setLowOnly(!lowOnly)} aria-pressed={lowOnly}>
-          <span className="summary-label">残り少ない</span>
-          <span className="summary-value">{lowCount}件</span>
-          <span className="summary-note">{lowOnly ? '押すと全部の表示に戻る' : '押すとこれだけ表示'}</span>
-        </button>
-        <div className="summary-item">
-          <span className="summary-label">販売中の商品</span>
-          <span className="summary-value">{active.length}件</span>
-        </div>
-        <div className="summary-item">
-          <span className="summary-label">在庫の金額（仕入れ価格）</span>
-          <span className="summary-value">{yen(total)}</span>
-          {noPrice > 0 && <span className="summary-note">仕入れ価格が未入力の {noPrice} 件は含みません</span>}
-        </div>
+      <div className="tabs" role="tablist" aria-label="絞り込み">
+        {tabs.map((t) => (
+          <button
+            key={t.key}
+            type="button"
+            role="tab"
+            aria-selected={tab === t.key}
+            className={`tab tab-${t.key} ${tab === t.key ? 'on' : ''}`}
+            onClick={() => setTab(t.key)}
+          >
+            {t.label}<span className="tab-count">{t.count}</span>
+          </button>
+        ))}
       </div>
+      <p className="summary-line">
+        在庫の金額（仕入れ価格）：<strong>{yen(total)}</strong>
+        {noPrice > 0 && <span className="muted">（未入力 {noPrice} 件を除く）</span>}
+      </p>
+      <p className="note-line">在庫は最後に出荷を記録した時点の数です。</p>
 
       <div className="filters">
         <input type="search" placeholder="商品名・商品コードで探す" value={query} onChange={(e) => setQuery(e.target.value)} aria-label="商品を探す" />
@@ -60,32 +92,45 @@ export default function ProductListPage() {
         <ul className="product-list">
           {rows.map((p) => {
             const value = stockValue(p);
-            const low = p.active && isLow(p);
+            const state = orderState(p);
             return (
-              <li key={p.id} className={`product ${low ? 'low' : ''} ${p.active ? '' : 'ended'}`}>
+              <li
+                key={p.id}
+                className={`product state-${state} ${p.active ? '' : 'ended'}`}
+                onClick={() => openEdit(p)}
+              >
                 <div className="product-main">
                   <div className="product-title">
                     <span className="code">{p.code}</span>
-                    <span className="name">{p.name}</span>
-                    {low && <span className="badge low">残り少ない</span>}
+                    <Link to={`/products/${p.id}/edit`} className="name" onClick={stop}>{p.name}</Link>
+                    {state === 'unordered' && <span className="badge low">残り少ない</span>}
+                    {state === 'waiting' && <span className="badge waiting">入荷待ち</span>}
                     {!p.active && <span className="badge ended">販売終了</span>}
                   </div>
                   <div className="product-meta">
-                    {p.supplier ? `仕入れ先：${p.supplier}` : '仕入れ先：未入力'}
+                    {p.supplier || '仕入れ先：未入力'}
                     {' ／ '}
-                    {value === null ? '在庫の金額：未入力' : `在庫の金額：${yen(value)}`}
+                    {value === null ? '金額：未入力' : yen(value)}
                   </div>
+                  {state === 'waiting' && p.orderedAt && (
+                    <div className="order-mark">
+                      発注済み {shortDate(p.orderedAt)}
+                      <button type="button" className="link-button small" onClick={(e) => { stop(e); unmark(p); }}>印を外す</button>
+                    </div>
+                  )}
                 </div>
                 <div className="product-stock">
                   <span className="stock-number">{p.stock}</span>
                   <span className="stock-unit">個</span>
                   <span className="reorder">発注点 {p.reorderPoint}</span>
                 </div>
-                <div className="product-actions">
+                <div className="product-actions" onClick={stop}>
                   {p.active && <Link to={`/moves/new?product=${p.id}`} className="button small">入出荷</Link>}
-                  <Link to={`/products/${p.id}/edit`} className="button small ghost">編集</Link>
-                  <Link to={`/history?product=${p.id}`} className="button small ghost">履歴</Link>
+                  {state === 'unordered' && (
+                    <button type="button" className="button small ghost" onClick={() => setOrdered(p.id, true)}>発注済みにする</button>
+                  )}
                 </div>
+                <span className="chevron" aria-hidden="true">›</span>
               </li>
             );
           })}

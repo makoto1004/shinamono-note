@@ -17,7 +17,7 @@ export default function LoginPage() {
   return (
     <div className="login">
       <div className="login-card form">
-        <h1>こみせ在庫</h1>
+        <h1>mise & ざいこ</h1>
         <p className="lead">店主のアカウントでログインしてください。ほかの自作アプリと同じアカウントです。</p>
         <div className="form-actions">
           <button type="button" className="button primary wide" onClick={handleLogin}>ログイン</button>

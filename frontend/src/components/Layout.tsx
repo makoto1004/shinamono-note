@@ -15,12 +15,12 @@ export default function Layout() {
     <div className="app">
       <header className="app-header">
         <div className="app-header-inner">
-          <span className="app-name">こみせ在庫</span>
+          <span className="app-name">mise & ざいこ</span>
           <nav className="app-nav" aria-label="メニュー">
             <NavLink to="/" end>商品一覧</NavLink>
             <NavLink to="/moves/new">入出荷</NavLink>
+            <NavLink to="/moves/bulk">まとめて出荷</NavLink>
             <NavLink to="/history">履歴</NavLink>
-            <NavLink to="/products/new">商品登録</NavLink>
           </nav>
           {/* 店舗 IT 管理アプリへのリンク（ログインは Cognito で共通）。試作品では行き先がまだないので押せない */}
           <a className="link-button" aria-disabled="true" title="試作品では移れません" onClick={(e) => e.preventDefault()} href="#">
