@@ -2,6 +2,7 @@
 import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom';
 import Layout from './components/Layout';
 import { StoreProvider } from './mock/store';
+import BulkOutPage from './pages/BulkOutPage';
 import HistoryPage from './pages/HistoryPage';
 import LoginPage from './pages/LoginPage';
 import ProductEditPage from './pages/ProductEditPage';
@@ -20,6 +21,7 @@ export default function App() {
             <Route path="/products/new" element={<ProductNewPage />} />
             <Route path="/products/:id/edit" element={<ProductEditPage />} />
             <Route path="/moves/new" element={<StockMovePage />} />
+            <Route path="/moves/bulk" element={<BulkOutPage />} />
             <Route path="/history" element={<HistoryPage />} />
           </Route>
           <Route path="*" element={<Navigate to="/" replace />} />
