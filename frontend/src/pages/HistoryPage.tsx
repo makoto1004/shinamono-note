@@ -61,6 +61,7 @@ export default function HistoryPage() {
                 <span className="day-sum">
                   {inSum > 0 && <span className="sum-in">入荷 ＋{inSum}</span>}
                   {outSum > 0 && <span className="sum-out">出荷 −{outSum}</span>}
+                  {day.items.some((m) => m.correctsId !== null) && <span className="sum-note">（訂正を含む）</span>}
                 </span>
               </h2>
               <ul className="history">

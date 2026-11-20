@@ -104,6 +104,14 @@ try {
   await go(page, '/');
   check('訂正の入荷では印が外れない', (await page.locator('.product', { hasText: 'GD-102' }).locator('.badge.waiting').count()) === 1);
 
+  // 6c2. 編集画面で、残り少なくない商品にも発注済みの印を付けられる（TE-010 在庫 15・発注点 8）
+  await go(page, '/products/3/edit');
+  await page.getByRole('button', { name: '発注済みにする' }).click();
+  check('編集画面で印を付けると「発注済み」と出る', await page.locator('.order-row').getByText('発注済み').isVisible());
+  // 6c3. 訂正がある日の合計に「（訂正を含む）」と出る
+  await go(page, '/history');
+  check('訂正がある日に「（訂正を含む）」', (await page.locator('.sum-note').count()) >= 1);
+
   // 6d. ［記録する］の二度押しで「保存はしていません」が出ない
   await go(page, '/moves/new?product=3');
   await page.getByRole('button', { name: /入荷（増やす）/ }).click();

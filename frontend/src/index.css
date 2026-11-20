@@ -229,3 +229,5 @@ h2, .day-head { font-family: var(--font-heading); }
   .product { transition: border-color 0.15s, box-shadow 0.15s; }
   .product:hover { box-shadow: 3px 3px 0 var(--line); }
 }
+.order-row { display: flex; align-items: center; gap: 10px; margin-top: 6px; color: var(--muted); font-size: 0.9rem; }
+.sum-note { color: var(--muted); }

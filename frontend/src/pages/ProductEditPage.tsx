@@ -5,7 +5,7 @@ import { productToInput, useStore } from '../mock/store';
 
 export default function ProductEditPage() {
   const { id } = useParams();
-  const { products, updateProduct, discontinueProduct, resumeProduct } = useStore();
+  const { products, updateProduct, discontinueProduct, resumeProduct, setOrdered } = useStore();
   const navigate = useNavigate();
   const product = products.find((p) => p.id === Number(id));
 
@@ -28,6 +28,25 @@ export default function ProductEditPage() {
           {product.active && <Link to={`/moves/new?product=${product.id}`} className="button small">入出荷</Link>}
           <Link to={`/history?product=${product.id}`} className="button small ghost">履歴を見る</Link>
         </div>
+        {/* 発注済みの印（R9）。残り少なくない商品にも、早めに頼んだとき・一部だけ届いたときに付けられる */}
+        {product.active && (
+          <div className="order-row">
+            {product.orderedAt ? (
+              <>
+                <span>発注済み {product.orderedAt.slice(5).replace('-', '/').replace(/^0/, '')}</span>
+                <button
+                  type="button"
+                  className="button small ghost"
+                  onClick={() => { if (window.confirm(`「${product.name}」の発注済みの印を外しますか？`)) setOrdered(product.id, false); }}
+                >
+                  印を外す
+                </button>
+              </>
+            ) : (
+              <button type="button" className="button small ghost" onClick={() => setOrdered(product.id, true)}>発注済みにする</button>
+            )}
+          </div>
+        )}
       </div>
       <ProductForm
         key={product.id}
