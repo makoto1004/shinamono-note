@@ -2,6 +2,24 @@
 import { useState, type MouseEvent } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { orderState, stockValue, useStore, yen, type OrderState, type Product } from '../mock/store';
+import { EmptyState } from '../components/Illust';
+
+// 在庫の棒（画面設計 5-2）：上限は「発注点 × 3」（在庫がそれより多ければ在庫の数）。縦の線が発注点の位置
+// 色：未発注＝赤、入荷待ち＝灰色、そのほか＝緑。読み上げでは数字の文で伝え、棒そのものは読ませない
+function StockBar({ stock, reorderPoint, state }: { stock: number; reorderPoint: number; state: OrderState }) {
+  const max = Math.max(reorderPoint * 3, stock, 1);
+  const fill = Math.min(100, (stock / max) * 100);
+  const mark = Math.min(100, (reorderPoint / max) * 100);
+  return (
+    <div className="stock-bar-wrap">
+      <span className="sr-only">在庫 {stock} 個、発注点 {reorderPoint} 個</span>
+      <div className={`stock-bar bar-${state}`} aria-hidden="true">
+        <span className="stock-bar-fill" style={{ width: `${fill}%` }} />
+        <span className="stock-bar-mark" style={{ left: `${mark}%` }} />
+      </div>
+    </div>
+  );
+}
 
 type Tab = 'all' | 'unordered' | 'waiting';
 
@@ -86,7 +104,9 @@ export default function ProductListPage() {
       </div>
 
       {rows.length === 0 ? (
-        <p className="empty">当てはまる商品がありません。{q && '検索の言葉を変えてみてください。'}</p>
+        <EmptyState>
+          {products.length === 0 ? 'まだ商品がありません。［商品を登録］から最初の商品を入れてみましょう。' : `当てはまる商品がありません。${q ? '検索の言葉を変えてみてください。' : ''}`}
+        </EmptyState>
       ) : (
         <ul className="product-list">
           {rows.map((p) => {
@@ -111,6 +131,7 @@ export default function ProductListPage() {
                     {' ／ '}
                     {value === null ? '金額：未入力' : yen(value)}
                   </div>
+                  <StockBar stock={p.stock} reorderPoint={p.reorderPoint} state={state} />
                   {state === 'waiting' && p.orderedAt && (
                     <div className="order-mark">
                       発注済み {shortDate(p.orderedAt)}

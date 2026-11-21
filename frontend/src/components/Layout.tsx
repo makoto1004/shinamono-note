@@ -1,6 +1,8 @@
 // ログイン後の画面に共通の枠（ヘッダー・メニュー・お知らせ）
 import { NavLink, Navigate, Outlet, useLocation, useNavigate } from 'react-router-dom';
 import { useStore } from '../mock/store';
+import Logo from './Logo';
+import { Flash } from './Illust';
 
 export default function Layout() {
   const { loggedIn, logout } = useStore();
@@ -15,7 +17,7 @@ export default function Layout() {
     <div className="app">
       <header className="app-header">
         <div className="app-header-inner">
-          <span className="app-name">mise & ざいこ</span>
+          <span className="app-name"><Logo /></span>
           <nav className="app-nav" aria-label="メニュー">
             <NavLink to="/" end>商品一覧</NavLink>
             <NavLink to="/moves/new">入出荷</NavLink>
@@ -32,7 +34,7 @@ export default function Layout() {
         </div>
       </header>
       <main className="app-main">
-        {message && <p className="flash" role="status">{message}</p>}
+        {message && <Flash>{message}</Flash>}
         <Outlet />
       </main>
       <footer className="app-footer">試作品：データは架空で、再読み込みすると最初に戻ります。</footer>

@@ -1,6 +1,7 @@
 // 在庫の履歴（F5）。新しい順に、日付ごとにまとめて表示する。間違えた記録は［訂正］から反対の記録を足す（R7）
 import { Link, useSearchParams } from 'react-router-dom';
 import { canCorrect, isCorrected, KIND_LABEL, useStore, type Movement } from '../mock/store';
+import { EmptyState } from '../components/Illust';
 
 const WEEK = ['日', '月', '火', '水', '木', '金', '土'];
 
@@ -48,7 +49,7 @@ export default function HistoryPage() {
       </div>
 
       {days.length === 0 ? (
-        <p className="empty">まだ記録がありません。</p>
+        <EmptyState>まだ記録がありません。入荷や出荷を記録すると、ここに並びます。</EmptyState>
       ) : (
         days.map((day) => {
           // 合計は入荷と出荷だけ（登録時の在庫は入れない）

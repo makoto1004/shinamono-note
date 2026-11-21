@@ -3,6 +3,7 @@
 import { useRef, useState, type FormEvent } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { canCorrect, KIND_LABEL, useStore, type FieldErrors } from '../mock/store';
+import { cheer, Flash } from '../components/Illust';
 
 // '2026-11-12T17:10' → '11/12 17:10'
 function shortDateTime(s: string): string {
@@ -62,7 +63,7 @@ function StockMoveForm({ params }: { params: URLSearchParams }) {
     submitting.current = true;
     window.setTimeout(() => { submitting.current = false; }, 600);
     const text = `「${product?.name}」を${KIND_LABEL[kind]}しました（${quantity.trim()} 個）。`;
-    setMessage(r.unmarked ? `${text}発注済みの印を外しました。` : text);
+    setMessage((r.unmarked ? `${text}発注済みの印を外しました。` : text) + (correctsId === null ? cheer(kind) : ''));
     setErrors({});
     // 続けて記録できるように、商品と数だけ空に戻す。種類とメモは残す（R10）
     setProductId('');
@@ -76,7 +77,7 @@ function StockMoveForm({ params }: { params: URLSearchParams }) {
   return (
     <section className="narrow">
       <h1>入荷・出荷を記録</h1>
-      {message && <p className="flash" role="status">{message}</p>}
+      {message && <Flash>{message}</Flash>}
       {cannotCorrect && (
         <p className="notice" role="note">
           この記録は訂正済みか、訂正できない記録です。<Link to="/history">履歴で確かめる</Link>

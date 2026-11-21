@@ -3,6 +3,7 @@
 import { useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useStore, type BulkLine } from '../mock/store';
+import { cheer } from '../components/Illust';
 
 function todayInput(): string {
   const d = new Date();
@@ -67,7 +68,7 @@ export default function BulkOutPage() {
       saving.current = false;
       return;
     }
-    navigate('/', { state: { message: `${r.count} 件の出荷を記録しました（${note.trim()}）` } });
+    navigate('/', { state: { message: `${r.count} 件の出荷を記録しました（${note.trim()}）。${cheer('out')}` } });
   }
 
   if (confirmLines) {
