@@ -251,6 +251,24 @@ h2, .day-head { font-family: var(--font-heading); }
 .login-illust { display: block; width: 100%; height: auto; border-radius: 8px; margin-bottom: 18px; border: 1px solid var(--line); }
 .login-sub { color: var(--muted); margin: 6px 0 16px; }
 .login-card { max-width: 480px; }
+
+/* ログイン画面の並び（2026-11-22：mise & ひとこと のログイン画面とそろえる） */
+.login-intro .login-illust { border: 0; border-radius: 12px; max-width: 440px; margin: 16px auto; }
+.login-reading { display: block; margin: 0 0 -2px 52px; font-size: 0.8rem; font-weight: 700; letter-spacing: 0.6em; color: var(--accent); }
+.login-catch { margin: 0 0 10px; font-size: 1.1rem; font-weight: 700; line-height: 1.8; }
+.login-catch-em { color: var(--accent); }
+.login-heading { margin: 20px 0 10px; font-family: var(--font-heading); font-size: 1.05rem; }
+.feature-cards { list-style: none; padding: 0; margin: 0; display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.feature-card { display: flex; flex-direction: column; gap: 4px; min-width: 0; overflow-wrap: anywhere; border: 1.5px solid var(--border); background: #fffaf3; border-radius: 12px; padding: 12px; color: var(--ink); }
+.feature-card-icon { color: var(--accent); }
+.feature-card-title { font-weight: 700; font-size: 0.95rem; line-height: 1.4; }
+.feature-card-hint { font-size: 0.75rem; color: var(--muted); line-height: 1.5; }
+.sample { background: #fff; border: 1px solid var(--line); border-radius: 16px; padding: 16px; margin-bottom: 20px; }
+.sample-label { margin: 0 0 6px; font-size: 0.85rem; font-weight: 700; color: var(--muted); }
+.sample-input, .sample-output { margin: 0; padding: 10px 14px; background: var(--bg); border-radius: 12px; font-weight: 700; overflow-wrap: anywhere; }
+.sample-output .badge { margin-left: 8px; }
+.sample-arrow { display: flex; align-items: center; justify-content: center; width: 36px; height: 36px; margin: 12px auto; border-radius: 50%; background: var(--accent); color: var(--accent-ink); font-weight: 700; line-height: 1; }
+.sample-note { margin: 10px 0 0; font-size: 0.8rem; color: var(--muted); }
 /* 何もないとき */
 .empty-state { text-align: center; padding: 16px 0 8px; }
 .empty-state img { width: min(320px, 80%); height: auto; }
