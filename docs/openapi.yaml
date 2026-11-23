@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: こみせ在庫 API
-  version: 0.3.0
+  version: 0.4.0
   description: |
     小さなお店の在庫・商品管理アプリ こみせ在庫 の API（最初の版）。
     - 画面（React）と処理（Go）のあいだのやり取りを決める。
@@ -221,6 +221,7 @@ paths:
         商品の行をロックして（ほかの操作を待たせて）から、在庫の確認 → 在庫の更新 → 記録の追加を
         1 つのまとまり（トランザクション）で行う。2 つの端末から同時に出荷しても在庫はマイナスにならない。
         入荷（in）のときは、同じまとまりの中で発注済みの印（ordered_at）を空にする（R9）。
+        ただし訂正の入荷（corrects_id あり）は品物が届いたわけではないので、印を外さない（2026-11-23 に追加）。
         訂正（R7）も、反対の種類の記録としてこの API で足す（メモに「訂正：元の記録の日時」）。
         訂正のときは corrects_id に、直したもとの記録の id を入れる（2026-11-19 に追加）。
       requestBody:
@@ -247,6 +248,54 @@ paths:
             - INSUFFICIENT_STOCK：在庫より多い出荷（R1）。error.current_stock に今の在庫
             - PRODUCT_ENDED：販売終了の商品
             - INVALID_CORRECTION：訂正のもとが登録の記録・別の商品の記録・同じ向きの種類（R7）
+          content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } }
+        '422': { $ref: '#/components/responses/ValidationError' }
+
+  /api/stock-movements/bulk:
+    post:
+      tags: [在庫の記録]
+      summary: まとめて出荷を記録する（S7・R10。2026-11-23 に追加）
+      description: |
+        閉店後に、その日に売れた数をまとめて出荷として記録する。
+        1 行でも記録できない行があれば、どれも記録しない（1 つのトランザクション）。
+        商品の行は番号の小さい順にロックする。エラーの行は error.fields に「商品の番号（文字）→ 理由」で返す。
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [lines]
+              properties:
+                note: { type: [string, 'null'], maxLength: 200, description: 例：11/23 販売分 }
+                lines:
+                  type: array
+                  minItems: 1
+                  maxItems: 500
+                  items:
+                    type: object
+                    required: [product_id, quantity]
+                    properties:
+                      product_id: { type: integer }
+                      quantity: { type: integer, minimum: 1, maximum: 999999 }
+      responses:
+        '201':
+          description: 全部記録できた
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [count, movements]
+                properties:
+                  count: { type: integer }
+                  movements:
+                    type: array
+                    items: { $ref: '#/components/schemas/StockMovement' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '409':
+          description: |
+            記録できない行がある（どれも記録していない）。error.code は
+            INSUFFICIENT_STOCK（在庫が足りない）か PRODUCT_ENDED（販売終了・見つからない商品がある）
           content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } }
         '422': { $ref: '#/components/responses/ValidationError' }
 

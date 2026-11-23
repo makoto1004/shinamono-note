@@ -116,13 +116,15 @@ func (h *movementHandler) create(w http.ResponseWriter, r *http.Request) {
 		after = stock - *in.Quantity
 	}
 
-	// 在庫を変える。入荷なら発注済みの印も外す（R9）
+	// 在庫を変える。入荷なら発注済みの印も外す（R9）。
+	// ただし訂正の入荷は、品物が届いたわけではないので外さない
+	unmark := *in.Kind == "in" && in.CorrectsID == nil
 	p, err := scanProduct(tx.QueryRowContext(ctx, `
 		UPDATE products
 		   SET stock = $1,
-		       ordered_at = CASE WHEN $2 = 'in' THEN NULL ELSE ordered_at END
+		       ordered_at = CASE WHEN $2 THEN NULL ELSE ordered_at END
 		 WHERE id = $3 AND shop_id = $4
-		RETURNING `+productColumns, after, *in.Kind, *in.ProductID, h.cfg.DevShopID))
+		RETURNING `+productColumns, after, unmark, *in.ProductID, h.cfg.DevShopID))
 	if err != nil {
 		writeInternal(w, r, err)
 		return

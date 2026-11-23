@@ -154,6 +154,14 @@ func TestCreateMovement_訂正(t *testing.T) {
 		t.Fatalf("訂正できません：%d %s", rec.Code, rec.Body.String())
 	}
 
+	// 訂正の入荷では、発注済みの印を外さない（品物が届いたわけではないため。R9）
+	doRequest(t, http.MethodPatch, productPath(p.ID, "/order"), `{"ordered":true}`)
+	_, out2 := postMovement(t, fmt.Sprintf(`{"product_id":%d,"kind":"out","quantity":2}`, p.ID))
+	rec, fix2 := postMovement(t, fmt.Sprintf(`{"product_id":%d,"kind":"in","quantity":1,"corrects_id":%d}`, p.ID, out2.Movement.ID))
+	if rec.Code != http.StatusCreated || fix2.Product.OrderedAt == nil {
+		t.Errorf("訂正の入荷で発注済みの印が外れています：%d %s", rec.Code, rec.Body.String())
+	}
+
 	var initialID int64
 	testDB.QueryRow(`SELECT id FROM stock_movements WHERE product_id = $1 AND kind = 'initial'`, p.ID).Scan(&initialID)
 	bad := map[string]string{

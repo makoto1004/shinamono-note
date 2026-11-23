@@ -1,0 +1,145 @@
+package main
+
+// まとめて出荷（POST /api/stock-movements/bulk、画面 S7・R10）
+// 閉店後に、その日に売れた数をまとめて出荷として記録する。
+// 1 行でも記録できない行があれば、どれも記録しない（1 つのトランザクション）
+
+import (
+	"fmt"
+	"net/http"
+	"sort"
+	"strconv"
+)
+
+const bulkMaxLines = 500
+
+type bulkLine struct {
+	ProductID *int64 `json:"product_id"`
+	Quantity  *int   `json:"quantity"`
+}
+
+type bulkCreate struct {
+	Note  *string    `json:"note"`
+	Lines []bulkLine `json:"lines"`
+}
+
+// エラーの行は、商品の番号（文字）をキーにして理由を返す（画面がその行の下に出す）
+func (in *bulkCreate) validate() map[string]string {
+	f := map[string]string{}
+	checkText(f, "note", in.Note, "メモ", 200, false)
+	in.Note = emptyToNil(in.Note)
+	switch {
+	case len(in.Lines) == 0:
+		f["lines"] = "数を入れた商品がありません"
+		return f
+	case len(in.Lines) > bulkMaxLines:
+		f["lines"] = "一度に記録できるのは " + itoa(bulkMaxLines) + " 件までです"
+		return f
+	}
+	seen := map[int64]bool{}
+	for i, l := range in.Lines {
+		if l.ProductID == nil || *l.ProductID < 1 {
+			f["lines."+strconv.Itoa(i)] = "商品を正しく指定してください"
+			continue
+		}
+		key := strconv.FormatInt(*l.ProductID, 10)
+		if seen[*l.ProductID] {
+			f[key] = "同じ商品が 2 回入っています"
+			continue
+		}
+		seen[*l.ProductID] = true
+		checkInt(f, key, l.Quantity, "数", 1, 999999, true) // R6
+	}
+	return f
+}
+
+// POST /api/stock-movements/bulk
+func (h *movementHandler) bulkOut(w http.ResponseWriter, r *http.Request) {
+	var in bulkCreate
+	if fields, ok := decodeJSON(w, r, &in, false); !ok {
+		writeValidation(w, fields)
+		return
+	}
+	if fields := in.validate(); len(fields) > 0 {
+		writeValidation(w, fields)
+		return
+	}
+
+	ctx := r.Context()
+	tx, err := h.db.BeginTx(ctx, nil)
+	if err != nil {
+		writeInternal(w, r, err)
+		return
+	}
+	defer tx.Rollback()
+
+	// 商品の行を、番号の小さい順にロックする（同時のまとめて出荷どうしで待ち合いにならないように）
+	lines := append([]bulkLine(nil), in.Lines...)
+	sort.Slice(lines, func(i, j int) bool { return *lines[i].ProductID < *lines[j].ProductID })
+
+	type locked struct {
+		stock  int
+		status string
+	}
+	stocks := map[int64]locked{}
+	for _, l := range lines {
+		var s locked
+		err := tx.QueryRowContext(ctx,
+			`SELECT stock, status FROM products WHERE id = $1 AND shop_id = $2 FOR UPDATE`,
+			*l.ProductID, h.cfg.DevShopID).Scan(&s.stock, &s.status)
+		if err == nil {
+			stocks[*l.ProductID] = s
+		} else if !isNoRows(err) {
+			writeInternal(w, r, err)
+			return
+		}
+	}
+
+	// 全部の行を確かめてから、1 つでもだめなら何もしない
+	rowErrors := map[string]string{}
+	code := "INSUFFICIENT_STOCK"
+	for _, l := range lines {
+		key := strconv.FormatInt(*l.ProductID, 10)
+		s, found := stocks[*l.ProductID]
+		switch {
+		case !found || s.status != "active":
+			rowErrors[key] = "この商品は記録できません（販売終了か、見つかりません）"
+			code = "PRODUCT_ENDED"
+		case *l.Quantity > s.stock: // R1
+			rowErrors[key] = fmt.Sprintf("在庫が足りません。今の在庫は %d 個です", s.stock)
+		}
+	}
+	if len(rowErrors) > 0 {
+		writeError(w, http.StatusConflict, code, "記録できない商品があります。どれも記録していません", rowErrors)
+		return
+	}
+
+	movements := make([]movementJSON, 0, len(in.Lines))
+	for _, l := range in.Lines { // 返す順は送られた順
+		after := stocks[*l.ProductID].stock - *l.Quantity
+		m := movementJSON{
+			ProductID: *l.ProductID, Kind: "out", Quantity: *l.Quantity, StockAfter: after,
+			Note: in.Note, CreatedBy: h.cfg.DevUserSub,
+		}
+		err := tx.QueryRowContext(ctx,
+			`UPDATE products SET stock = $1 WHERE id = $2 AND shop_id = $3 RETURNING code, name`,
+			after, m.ProductID, h.cfg.DevShopID).Scan(&m.ProductCode, &m.ProductName)
+		if err == nil {
+			err = tx.QueryRowContext(ctx, `
+				INSERT INTO stock_movements (shop_id, product_id, kind, quantity, stock_after, note, created_by)
+				VALUES ($1, $2, 'out', $3, $4, $5, $6)
+				RETURNING id, created_at`,
+				h.cfg.DevShopID, m.ProductID, m.Quantity, after, m.Note, m.CreatedBy).Scan(&m.ID, &m.CreatedAt)
+		}
+		if err != nil {
+			writeInternal(w, r, err)
+			return
+		}
+		movements = append(movements, m)
+	}
+	if err := tx.Commit(); err != nil {
+		writeInternal(w, r, err)
+		return
+	}
+	writeJSON(w, http.StatusCreated, map[string]any{"count": len(movements), "movements": movements})
+}

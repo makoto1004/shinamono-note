@@ -5,7 +5,9 @@ package main
 // サーバーの中で起きたエラーの詳しい内容（SQL の文・表の名前など）は画面に返さず、ログにだけ書く
 
 import (
+	"database/sql"
 	"encoding/json"
+	"errors"
 	"log"
 	"net/http"
 )
@@ -33,6 +35,8 @@ func writeJSON(w http.ResponseWriter, status int, v any) {
 func writeError(w http.ResponseWriter, status int, code, message string, fields map[string]string) {
 	writeJSON(w, status, errorJSON{Error: errorBody{Code: code, Message: message, Fields: fields}})
 }
+
+func isNoRows(err error) bool { return errors.Is(err, sql.ErrNoRows) }
 
 // 商品が見つからないとき（404）。となりのお店の商品も「見つからない」にする（あるかどうかも教えない）
 func writeNotFound(w http.ResponseWriter) {
