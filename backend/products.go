@@ -197,50 +197,58 @@ type productCreate struct {
 	CostPrice    *int    `json:"cost_price"`
 }
 
+// 文字の項目を確かめる。前後の空白を取り、空・長すぎるときは f に理由を入れる
+func checkText(f map[string]string, key string, v *string, label string, max int, required bool) {
+	if v != nil {
+		*v = strings.TrimSpace(*v)
+	}
+	switch {
+	case v == nil || *v == "":
+		if required {
+			f[key] = label + "を入れてください"
+		}
+	case utf8.RuneCountInString(*v) > max:
+		f[key] = label + "は " + itoa(max) + " 文字までにしてください"
+	}
+}
+
+// 数の項目を確かめる（min〜max の整数）
+func checkInt(f map[string]string, key string, v *int, label string, min, max int, required bool) {
+	switch {
+	case v == nil:
+		if required {
+			f[key] = label + "を入れてください"
+		}
+	case *v < min || *v > max:
+		f[key] = label + "は " + commas(min) + " から " + commas(max) + " までの整数で入れてください"
+	}
+}
+
+// 空白だけの文字は「なし」（nil）にする
+func emptyToNil(v *string) *string {
+	if v != nil && *v == "" {
+		return nil
+	}
+	return v
+}
+
 // 入力を確かめ、前後の空白を取る。だめな項目には理由を入れて返す
 func (in *productCreate) validate() map[string]string {
 	f := map[string]string{}
-	checkText := func(key string, v *string, label string, max int, required bool) {
-		if v != nil {
-			t := strings.TrimSpace(*v)
-			*v = t
-		}
-		switch {
-		case v == nil || *v == "":
-			if required {
-				f[key] = label + "を入れてください"
-			}
-		case utf8.RuneCountInString(*v) > max:
-			f[key] = label + "は " + itoa(max) + " 文字までにしてください"
-		}
-	}
-	checkInt := func(key string, v *int, label string, max int, required bool) {
-		switch {
-		case v == nil:
-			if required {
-				f[key] = label + "を入れてください"
-			}
-		case *v < 0 || *v > max:
-			f[key] = label + "は 0 から " + commas(max) + " までの整数で入れてください"
-		}
-	}
-	checkText("code", in.Code, "商品コード", 32, true)
-	checkText("name", in.Name, "商品名", 100, true)
-	checkInt("initial_stock", in.InitialStock, "最初の在庫数", 999999, true)
-	checkInt("reorder_point", in.ReorderPoint, "発注点", 999999, true)
-	checkText("supplier", in.Supplier, "仕入れ先", 100, false)
-	checkInt("cost_price", in.CostPrice, "仕入れ価格", 9999999, false)
-	// 仕入れ先が空白だけなら「なし」にする
-	if in.Supplier != nil && *in.Supplier == "" {
-		in.Supplier = nil
-	}
+	checkText(f, "code", in.Code, "商品コード", 32, true)
+	checkText(f, "name", in.Name, "商品名", 100, true)
+	checkInt(f, "initial_stock", in.InitialStock, "最初の在庫数", 0, 999999, true)
+	checkInt(f, "reorder_point", in.ReorderPoint, "発注点", 0, 999999, true)
+	checkText(f, "supplier", in.Supplier, "仕入れ先", 100, false)
+	checkInt(f, "cost_price", in.CostPrice, "仕入れ価格", 0, 9999999, false)
+	in.Supplier = emptyToNil(in.Supplier)
 	return f
 }
 
 // POST /api/products
 func (h *productHandler) create(w http.ResponseWriter, r *http.Request) {
 	var in productCreate
-	if fields, ok := decodeJSON(w, r, &in); !ok {
+	if fields, ok := decodeJSON(w, r, &in, false); !ok {
 		writeValidation(w, fields)
 		return
 	}
@@ -289,15 +297,24 @@ func (h *productHandler) create(w http.ResponseWriter, r *http.Request) {
 }
 
 // 送られた JSON を読む。読めないときは項目ごとの理由を返す
-func decodeJSON(w http.ResponseWriter, r *http.Request, v any) (map[string]string, bool) {
+// strict が true なら、決まっていない項目が送られたらエラーにする
+func decodeJSON(w http.ResponseWriter, r *http.Request, v any, strict bool) (map[string]string, bool) {
 	r.Body = http.MaxBytesReader(w, r.Body, 64<<10) // 64KB まで
-	err := json.NewDecoder(r.Body).Decode(v)
+	dec := json.NewDecoder(r.Body)
+	if strict {
+		dec.DisallowUnknownFields()
+	}
+	err := dec.Decode(v)
 	if err == nil {
 		return nil, true
 	}
 	var typeErr *json.UnmarshalTypeError
 	if errors.As(err, &typeErr) && typeErr.Field != "" {
 		return map[string]string{typeErr.Field: "形が正しくありません（数は整数で入れてください）"}, false
+	}
+	// 決まっていない項目（例：json: unknown field "note"）
+	if name, found := strings.CutPrefix(err.Error(), "json: unknown field "); found {
+		return map[string]string{strings.Trim(name, `"`): "この項目は送れません"}, false
 	}
 	return map[string]string{"body": "送られた内容を読めませんでした"}, false
 }

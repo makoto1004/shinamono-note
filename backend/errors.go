@@ -14,6 +14,8 @@ type errorBody struct {
 	Code    string            `json:"code"`
 	Message string            `json:"message"`
 	Fields  map[string]string `json:"fields,omitempty"`
+	// 在庫が足りないとき（INSUFFICIENT_STOCK）だけ、今の在庫を入れる
+	CurrentStock *int `json:"current_stock,omitempty"`
 }
 
 type errorJSON struct {
@@ -30,6 +32,11 @@ func writeJSON(w http.ResponseWriter, status int, v any) {
 
 func writeError(w http.ResponseWriter, status int, code, message string, fields map[string]string) {
 	writeJSON(w, status, errorJSON{Error: errorBody{Code: code, Message: message, Fields: fields}})
+}
+
+// 商品が見つからないとき（404）。となりのお店の商品も「見つからない」にする（あるかどうかも教えない）
+func writeNotFound(w http.ResponseWriter) {
+	writeError(w, http.StatusNotFound, "NOT_FOUND", "商品が見つかりません", nil)
 }
 
 // 入力が決まりに合わないとき（422）

@@ -67,7 +67,12 @@ func newHandler(db *sql.DB, cfg config) http.Handler {
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /api/products", p.list)
 	mux.HandleFunc("POST /api/products", p.create)
+	mux.HandleFunc("GET /api/products/{id}", p.get)
+	mux.HandleFunc("PATCH /api/products/{id}", p.update)
+	mux.HandleFunc("PATCH /api/products/{id}/status", p.setStatus)
+	mux.HandleFunc("PATCH /api/products/{id}/order", p.setOrder)
 	mux.HandleFunc("GET /api/stock-movements", m.list)
+	mux.HandleFunc("POST /api/stock-movements", m.create)
 	return mux
 }
 
