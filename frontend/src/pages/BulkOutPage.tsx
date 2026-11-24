@@ -2,7 +2,7 @@
 // 全部か、1つも記録しない（1行でもエラーなら記録しない）
 import { useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { useStore, type BulkLine } from '../mock/store';
+import { useStore, type BulkLine } from '../store';
 import { cheer } from '../components/Illust';
 
 function todayInput(): string {
@@ -31,6 +31,7 @@ export default function BulkOutPage() {
   const [confirmLines, setConfirmLines] = useState<BulkLine[] | null>(null);
   // 二度押しで二重に記録しない（業務ルール 6 章）
   const saving = useRef(false);
+  const [busy, setBusy] = useState(false);
 
   const rows = () => active.map((p) => ({ productId: p.id, quantityText: quantities[p.id] ?? '' }));
   const q = query.trim().toLowerCase();
@@ -56,10 +57,12 @@ export default function BulkOutPage() {
     setConfirmLines(r.lines);
   }
 
-  function save() {
+  async function save() {
     if (saving.current) return;
     saving.current = true;
-    const r = recordBulkOut(rows(), note);
+    setBusy(true);
+    const r = await recordBulkOut(rows(), note);
+    setBusy(false);
     if (!r.ok) {
       // 確かめたあとに在庫が変わったときなど
       setRowErrors(r.rowErrors);
@@ -87,7 +90,7 @@ export default function BulkOutPage() {
           ))}
         </ul>
         <div className="form-actions stack">
-          <button type="button" className="button primary wide" onClick={save}>まとめて記録する</button>
+          <button type="button" className="button primary wide" onClick={save} disabled={busy}>{busy ? '記録しています…' : 'まとめて記録する'}</button>
           <button type="button" className="button ghost wide" onClick={() => setConfirmLines(null)}>戻って直す</button>
         </div>
       </section>

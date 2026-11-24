@@ -1,7 +1,7 @@
 // 商品一覧（F1・F8）。未発注・入荷待ちが目に入るようにする（R4・R9）
 import { useState, type MouseEvent } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import { orderState, stockValue, useStore, yen, type OrderState, type Product } from '../mock/store';
+import { orderState, stockValue, useStore, yen, type OrderState, type Product } from '../store';
 import { EmptyState } from '../components/Illust';
 
 // 在庫の棒（画面設計 5-2）：上限は「発注点 × 3」（在庫がそれより多ければ在庫の数）。縦の線が発注点の位置
@@ -65,8 +65,13 @@ export default function ProductListPage() {
   function stop(e: MouseEvent) {
     e.stopPropagation();
   }
+  // 発注済みの印を付ける・外す。できなかったら理由を出す
+  async function changeOrdered(p: Product, on: boolean) {
+    const err = await setOrdered(p.id, on);
+    if (err) window.alert(err);
+  }
   function unmark(p: Product) {
-    if (window.confirm(`「${p.name}」の発注済みの印を外しますか？`)) setOrdered(p.id, false);
+    if (window.confirm(`「${p.name}」の発注済みの印を外しますか？`)) void changeOrdered(p, false);
   }
 
   return (
@@ -147,7 +152,7 @@ export default function ProductListPage() {
                 <div className="product-actions" onClick={stop}>
                   {p.active && <Link to={`/moves/new?product=${p.id}`} className="button small">入出荷</Link>}
                   {state === 'unordered' && (
-                    <button type="button" className="button small ghost" onClick={() => setOrdered(p.id, true)}>発注済みにする</button>
+                    <button type="button" className="button small ghost" onClick={() => void changeOrdered(p, true)}>発注済みにする</button>
                   )}
                 </div>
                 <span className="chevron" aria-hidden="true">›</span>

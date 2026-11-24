@@ -1,7 +1,7 @@
 // 商品登録（F2）
 import { useNavigate } from 'react-router-dom';
 import ProductForm from '../components/ProductForm';
-import { useStore } from '../mock/store';
+import { useStore } from '../store';
 
 const EMPTY = { code: '', name: '', stock: '0', reorderPoint: '0', supplier: '', costPrice: '' };
 
@@ -16,8 +16,8 @@ export default function ProductNewPage() {
         initial={EMPTY}
         showStock
         submitLabel="登録する"
-        onSubmit={(input) => {
-          const r = addProduct(input);
+        onSubmit={async (input) => {
+          const r = await addProduct(input);
           if (!r.ok) return r.errors;
           navigate('/', { state: { message: `「${input.name.trim()}」を登録しました` } });
           return null;

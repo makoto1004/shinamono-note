@@ -1,11 +1,12 @@
-// 試作品を画面の操作で確かめる（画面設計書 2026-11-19 の見直し分）
-// 使い方：frontend で `npx vite --port 5180` を動かしてから `node e2e/check.mjs`
+// 画面を操作して確かめる（画面設計書 2026-11-19 の見直し分）
+// 使い方（stock-app で）：pwsh frontend/e2e/run.ps1
+//   確かめ専用の DB（database/seed/e2e_data.sql の内容）と本物の API・Vite を起動してから、このファイルを動かす
 // Playwright は PC に入っているもの（%APPDATA%\npm\node_modules\playwright）を使う
 import { createRequire } from 'node:module';
 
 const require = createRequire(import.meta.url);
 const { chromium } = require(`${process.env.APPDATA}/npm/node_modules/playwright`);
-const BASE = 'http://localhost:5180';
+const BASE = process.env.E2E_BASE ?? 'http://localhost:5180';
 
 let failed = 0;
 function check(label, ok, detail = '') {
@@ -13,10 +14,10 @@ function check(label, ok, detail = '') {
   if (!ok) failed++;
 }
 
-// 画面の中で移動する（再読み込みするとデータが最初に戻るため）
+// 画面の中で移動する（再読み込みするとログインが外れるため。ログインは Cognito を付けるまでの仮）
 async function go(page, path) {
   await page.evaluate((p) => { history.pushState({}, '', p); dispatchEvent(new PopStateEvent('popstate')); }, path);
-  await page.waitForTimeout(200);
+  await page.waitForTimeout(300);
 }
 
 async function login(page) {
@@ -116,7 +117,10 @@ try {
   await go(page, '/moves/new?product=3');
   await page.getByRole('button', { name: /入荷（増やす）/ }).click();
   await page.getByRole('button', { name: '記録する' }).dblclick();
+  await page.locator('.flash, [role="status"]').first().waitFor().catch(() => {});
   check('二度押しでエラーが出ない', (await page.locator('.error-summary').count()) === 0);
+  await go(page, '/history?product=3');
+  check('二度押しでも記録は 1 件だけ', (await page.locator('.history-item.in').count()) === 1);
 
   // 6e. S7 で絞り込みで隠れた行のエラーが見える
   await go(page, '/moves/bulk');
@@ -124,6 +128,68 @@ try {
   await page.locator('.bulk-search').fill('ほうじ');
   await page.getByRole('button', { name: '確かめる' }).click();
   check('隠れていたエラーの行が見える', await page.locator('.bulk-row.has-error').isVisible());
+
+  // 6f. 登録・編集・販売終了・再開が、API を通して保存される
+  const item = (text) => page.locator('.product', { hasText: text });
+  await go(page, '/products/new');
+  await page.locator('#name').fill('深煎りコーヒー豆 200g');
+  await page.locator('#code').fill('CF-001');
+  await page.locator('#stock').fill('１，２３４');
+  await page.locator('#reorderPoint').fill('5');
+  await page.getByRole('button', { name: '登録する' }).click();
+  check('同じ商品コードは登録できない', await page.locator('#code-error').isVisible());
+  await page.locator('#code').fill('CF-003');
+  await page.getByRole('button', { name: '登録する' }).click();
+  await item('CF-003').waitFor();
+  check('登録すると一覧に出る（全角とカンマの数も読む）', (await item('CF-003').locator('.stock-number').innerText()) === '1234');
+  await item('CF-003').locator('.name').click();
+  await page.locator('#name').fill('深煎りコーヒー豆 300g');
+  await page.locator('#costPrice').fill('900');
+  await page.getByRole('button', { name: '保存する' }).click();
+  await item('300g').waitFor();
+  check('編集が一覧に出る', (await item('CF-003').innerText()).includes('深煎りコーヒー豆 300g'));
+  page.on('dialog', (d) => d.accept());
+  await item('CF-003').locator('.name').click();
+  await page.getByRole('button', { name: '販売終了にする' }).click();
+  await page.getByText('を販売終了にしました').waitFor();
+  check('販売終了にすると一覧から隠れる', (await item('CF-003').count()) === 0);
+  await page.getByLabel('販売終了も表示').check();
+  await item('CF-003').locator('.name').click();
+  await page.getByRole('button', { name: '販売を再開する' }).click();
+  await page.getByText('の販売を再開しました').waitFor();
+  check('再開すると一覧に戻る', (await item('CF-003').count()) === 1);
+
+  // 6g. 再読み込みしてログインし直しても、データが残っている（データベースに保存されている）
+  await login(page);
+  await item('CF-003').waitFor();
+  check('再読み込みしてもデータが残る', (await item('CF-003').innerText()).includes('300g') && (await item('CF-001').locator('.stock-number').innerText()) === '21');
+
+  // 6h. サーバーにつながらないとき、理由が出て、入力は消えない
+  await go(page, '/products/new');
+  // 画面のプログラム（/src/api/…）は止めず、API への通信だけを止める
+  const isApi = (u) => u.pathname.startsWith('/api/');
+  await page.route(isApi, (r) => r.abort());
+  await page.locator('#name').fill('つながらない商品');
+  await page.locator('#code').fill('NG-001');
+  await page.locator('#stock').fill('1');
+  await page.locator('#reorderPoint').fill('1');
+  await page.getByRole('button', { name: '登録する' }).click();
+  await page.getByText('サーバーにつながりません').first().waitFor();
+  check('つながらないとき理由が出て、入力が残る', (await page.locator('#name').inputValue()) === 'つながらない商品');
+  let alertText = '';
+  page.on('dialog', (d) => { alertText = d.message(); });
+  await go(page, '/products/1/edit');
+  await page.getByRole('button', { name: '発注済みにする' }).click();
+  await page.waitForTimeout(500);
+  check('発注済みにできなかったとき、理由が出る', alertText.includes('サーバーにつながりません'), alertText);
+  await page.goto(`${BASE}/login`);
+  await page.getByRole('button', { name: 'ログイン' }).click();
+  await page.getByText('サーバーにつながりません').first().waitFor();
+  check('読み込めないとき「まだ商品がありません」と出さない', (await page.getByText('まだ商品がありません').count()) === 0);
+  await page.unroute(isApi);
+  await page.getByRole('button', { name: '読み直す' }).click();
+  await item('CF-003').waitFor();
+  check('［読み直す］で一覧が出る', (await item('CF-003').count()) === 1);
   await page.close();
 
   // 7. 幅 375px で横にはみ出さない

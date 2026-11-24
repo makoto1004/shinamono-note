@@ -1,11 +1,11 @@
 // ログイン後の画面に共通の枠（ヘッダー・メニュー・お知らせ）
 import { NavLink, Navigate, Outlet, useLocation, useNavigate } from 'react-router-dom';
-import { useStore } from '../mock/store';
+import { useStore } from '../store';
 import Logo from './Logo';
 import { Flash } from './Illust';
 
 export default function Layout() {
-  const { loggedIn, logout } = useStore();
+  const { loggedIn, logout, loading, loadError, reload, products } = useStore();
   const location = useLocation();
   const navigate = useNavigate();
   const message = (location.state as { message?: string } | null)?.message;
@@ -34,10 +34,21 @@ export default function Layout() {
         </div>
       </header>
       <main className="app-main">
+        {loadError && (
+          <p className="error-summary" role="alert">
+            {loadError}{' '}
+            <button type="button" className="button small ghost" onClick={() => void reload()}>読み直す</button>
+          </p>
+        )}
         {message && <Flash>{message}</Flash>}
-        <Outlet />
+        {/* 一度も読み込めていないときは中身を出さない（「まだ商品がありません」と見まちがえないように） */}
+        {loading ? (
+          <p className="lead" role="status">読み込んでいます…</p>
+        ) : loadError && products.length === 0 ? null : (
+          <Outlet />
+        )}
       </main>
-      <footer className="app-footer">試作品：データは架空で、再読み込みすると最初に戻ります。</footer>
+      <footer className="app-footer">データはこのパソコンのデータベースに保存されます（ログインは仮。AWS Cognito はこれから）。</footer>
     </div>
   );
 }

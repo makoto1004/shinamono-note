@@ -2,7 +2,7 @@
 // 記録したあとも画面に残り、続けて記録できる（R10）。訂正から開いたときは反対の記録を入れておく（R7）
 import { useRef, useState, type FormEvent } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
-import { canCorrect, KIND_LABEL, useStore, type FieldErrors } from '../mock/store';
+import { canCorrect, KIND_LABEL, parseCount, useStore, type FieldErrors } from '../store';
 import { cheer, Flash } from '../components/Illust';
 
 // '2026-11-12T17:10' → '11/12 17:10'
@@ -38,9 +38,10 @@ function StockMoveForm({ params }: { params: URLSearchParams }) {
   const [correctsId, setCorrectsId] = useState<number | null>(correcting ? correcting.id : null);
   const [errors, setErrors] = useState<FieldErrors>({});
   const [message, setMessage] = useState('');
+  const [saving, setSaving] = useState(false);
 
   const product = active.find((p) => p.id === Number(productId));
-  const q = /^\d+$/.test(quantity.trim()) ? Number(quantity.trim()) : null;
+  const q = parseCount(quantity);
   const after = product && q !== null ? (kind === 'in' ? product.stock + q : product.stock - q) : null;
   // 出荷では、在庫の数より上に［＋］で増やせない
   const plusDisabled = kind === 'out' && product !== undefined && q !== null && q >= product.stock;
@@ -50,19 +51,21 @@ function StockMoveForm({ params }: { params: URLSearchParams }) {
     setQuantity(String(next));
   }
 
-  function handleSubmit(e: FormEvent) {
+  async function handleSubmit(e: FormEvent) {
     e.preventDefault();
+    // API の返事を待つあいだは、次の送信を受け付けない（二度押しで二重に記録しない）
     if (submitting.current) return;
-    const r = recordMovement(Number(productId), kind, quantity, note, correctsId);
+    submitting.current = true;
+    setSaving(true);
+    const r = await recordMovement(Number(productId), kind, quantity, note, correctsId);
+    submitting.current = false;
+    setSaving(false);
     if (!r.ok) {
       setErrors(r.errors);
       setMessage('');
       return;
     }
-    // 記録した直後の少しの間は、次の送信を受け付けない（本番では API の返事を待つ間、ボタンを押せなくする）
-    submitting.current = true;
-    window.setTimeout(() => { submitting.current = false; }, 600);
-    const text = `「${product?.name}」を${KIND_LABEL[kind]}しました（${quantity.trim()} 個）。`;
+    const text = `「${product?.name}」を${KIND_LABEL[kind]}しました（${q} 個）。`;
     setMessage((r.unmarked ? `${text}発注済みの印を外しました。` : text) + (correctsId === null ? cheer(kind) : ''));
     setErrors({});
     // 続けて記録できるように、商品と数だけ空に戻す。種類とメモは残す（R10）
@@ -87,7 +90,9 @@ function StockMoveForm({ params }: { params: URLSearchParams }) {
         <p className="notice" role="note">訂正の記録です。数を確かめてから記録してください。</p>
       )}
       <form className="form" onSubmit={handleSubmit} noValidate>
-        {Object.keys(errors).length > 0 && <p className="error-summary" role="alert">入力を直してください。保存はしていません。</p>}
+        {Object.keys(errors).length > 0 && (
+          <p className="error-summary" role="alert">{errors.form ?? '入力を直してください。保存はしていません。'}</p>
+        )}
 
         <div className={`field ${errors.productId ? 'has-error' : ''}`}>
           <label htmlFor="product">商品<span className="req">必須</span></label>
@@ -135,7 +140,7 @@ function StockMoveForm({ params }: { params: URLSearchParams }) {
         )}
 
         <div className="form-actions">
-          <button type="submit" className="button primary wide">記録する</button>
+          <button type="submit" className="button primary wide" disabled={saving}>{saving ? '記録しています…' : '記録する'}</button>
         </div>
       </form>
     </section>

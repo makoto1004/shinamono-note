@@ -88,8 +88,8 @@ func main() {
 	}
 	defer db.Close()
 	if err := db.Ping(); err != nil {
-		// 接続の文字列（パスワードを含む）は出さない
-		log.Fatal("データベースにつながりません。Docker の DB が動いているか、.env の DATABASE_URL を確かめてください")
+		// 接続の文字列（パスワードを含む）は出さない。DB からのエラーの文だけを出す
+		log.Fatalf("データベースにつながりません。Docker の DB が動いているか、.env の DATABASE_URL を確かめてください（%v）", err)
 	}
 
 	srv := &http.Server{

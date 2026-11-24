@@ -1,13 +1,19 @@
 // 商品編集・販売終了（F3）。在庫数はここでは変えない（R3）。削除はしない（R5）
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import ProductForm from '../components/ProductForm';
-import { productToInput, useStore } from '../mock/store';
+import { productToInput, useStore } from '../store';
 
 export default function ProductEditPage() {
   const { id } = useParams();
   const { products, updateProduct, discontinueProduct, resumeProduct, setOrdered } = useStore();
   const navigate = useNavigate();
   const product = products.find((p) => p.id === Number(id));
+
+  // 発注済みの印を付ける・外す。できなかったら理由を出す
+  async function changeOrdered(productId: number, on: boolean) {
+    const err = await setOrdered(productId, on);
+    if (err) window.alert(err);
+  }
 
   if (!product) {
     return (
@@ -37,13 +43,13 @@ export default function ProductEditPage() {
                 <button
                   type="button"
                   className="button small ghost"
-                  onClick={() => { if (window.confirm(`「${product.name}」の発注済みの印を外しますか？`)) setOrdered(product.id, false); }}
+                  onClick={() => { if (window.confirm(`「${product.name}」の発注済みの印を外しますか？`)) void changeOrdered(product.id, false); }}
                 >
                   印を外す
                 </button>
               </>
             ) : (
-              <button type="button" className="button small ghost" onClick={() => setOrdered(product.id, true)}>発注済みにする</button>
+              <button type="button" className="button small ghost" onClick={() => void changeOrdered(product.id, true)}>発注済みにする</button>
             )}
           </div>
         )}
@@ -53,8 +59,8 @@ export default function ProductEditPage() {
         initial={productToInput(product)}
         showStock={false}
         submitLabel="保存する"
-        onSubmit={(input) => {
-          const r = updateProduct(product.id, input);
+        onSubmit={async (input) => {
+          const r = await updateProduct(product.id, input);
           if (!r.ok) return r.errors;
           navigate('/', { state: { message: `「${input.name.trim()}」を保存しました` } });
           return null;
@@ -69,10 +75,10 @@ export default function ProductEditPage() {
             <button
               type="button"
               className="button danger"
-              onClick={() => {
+              onClick={async () => {
                 if (window.confirm(`「${product.name}」を販売終了にしますか？`)) {
-                  discontinueProduct(product.id);
-                  navigate('/', { state: { message: `「${product.name}」を販売終了にしました` } });
+                  const err = await discontinueProduct(product.id);
+                  navigate('/', { state: { message: err ?? `「${product.name}」を販売終了にしました` } });
                 }
               }}
             >
@@ -86,9 +92,9 @@ export default function ProductEditPage() {
             <button
               type="button"
               className="button"
-              onClick={() => {
-                resumeProduct(product.id);
-                navigate('/', { state: { message: `「${product.name}」の販売を再開しました` } });
+              onClick={async () => {
+                const err = await resumeProduct(product.id);
+                navigate('/', { state: { message: err ?? `「${product.name}」の販売を再開しました` } });
               }}
             >
               販売を再開する

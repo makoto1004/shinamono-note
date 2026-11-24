@@ -3,7 +3,7 @@
 // 本物では、押すと AWS Cognito のログイン画面に移る（業務ルール 7 章）。試作品では、押すとそのまま入れる
 import { Navigate, useNavigate } from 'react-router-dom';
 import Logo from '../components/Logo';
-import { useStore } from '../mock/store';
+import { useStore } from '../store';
 
 type FeatureId = 'bar' | 'move' | 'low' | 'history';
 

@@ -1,7 +1,7 @@
 // 画面のつなぎ方（どの URL でどの画面を出すか）
 import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom';
 import Layout from './components/Layout';
-import { StoreProvider } from './mock/store';
+import { StoreProvider } from './store';
 import BulkOutPage from './pages/BulkOutPage';
 import HistoryPage from './pages/HistoryPage';
 import LoginPage from './pages/LoginPage';
