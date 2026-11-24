@@ -29,7 +29,7 @@ func TestMain(m *testing.M) {
 	_ = godotenv.Load("../.env")
 	base := os.Getenv("DATABASE_URL")
 	if base == "" {
-		fmt.Println("DATABASE_URL がありません。C:\\dev\\stock-app\\.env に書いてからテストしてください")
+		fmt.Println("DATABASE_URL がありません。リポジトリの直下の .env に書いてからテストしてください")
 		os.Exit(1)
 	}
 	if err := resetTestDB(base); err != nil {

@@ -1,5 +1,5 @@
 // mise & ざいこ の API サーバー
-// 使い方：C:\dev\stock-app\.env に DATABASE_URL・DEV_SHOP_ID・DEV_USER_SUB を書き、backend で `go run .`
+// 使い方：リポジトリの直下の .env に DATABASE_URL・DEV_SHOP_ID・DEV_USER_SUB を書き、backend で `go run .`
 // 接続の情報はコードに書かず、.env（Git に入れない）から読む
 package main
 
