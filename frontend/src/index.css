@@ -206,7 +206,8 @@ input, select { font: inherit; color: var(--ink); background: var(--surface); bo
   .summary-item.alert { grid-column: 1 / -1; }
   .product { grid-template-columns: 1fr auto; }
   .chevron { display: none; }
-  .tab { flex: 1; justify-content: center; padding: 0 8px; }
+  /* 文字の長さに合わせて幅を分ける（［入荷待ち］が 2 行にならないように） */
+  .tab { flex: 1 1 auto; justify-content: center; padding: 0 8px; gap: 6px; white-space: nowrap; }
   .product-actions { grid-column: 1 / -1; }
   .product-actions .button { flex: 1; }
   .app-header-inner { gap: 4px 12px; padding: 8px 12px; }

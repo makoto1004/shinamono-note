@@ -10,7 +10,7 @@ type FeatureId = 'bar' | 'move' | 'low' | 'history';
 const FEATURES: { id: FeatureId; title: string; hint: string }[] = [
   { id: 'bar', title: '在庫がひと目でわかる', hint: '数と棒で、残りの量が見える' },
   { id: 'move', title: '入荷・出荷を記録', hint: '数を入れるだけで在庫が変わる' },
-  { id: 'low', title: '残り少ない商品を知らせる', hint: '発注点を下回ると赤で出る' },
+  { id: 'low', title: '残り少ない商品を知らせる', hint: '発注点以下になると赤で出る' },
   { id: 'history', title: '記録を見返す', hint: 'いつ・何個動いたかがわかる' },
 ];
 
