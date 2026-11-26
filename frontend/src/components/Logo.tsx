@@ -1,4 +1,4 @@
-// ロゴ「mise & ざいこ」。ブログ mise & register と同じ形（軒先テントの線画＋飾り文字の &）にそろえる（画面設計 5-2）
+// ロゴ「mise & しなものノート」。ブログ mise & register と同じ形（軒先テントの線画＋飾り文字の &）にそろえる（画面設計 5-2）
 export function AwningMark() {
   return (
     <svg className="logo-mark" viewBox="0 0 32 32" aria-hidden="true" focusable="false">
@@ -21,7 +21,7 @@ export default function Logo({ large = false }: { large?: boolean }) {
       <span className="logo-text">
         <span className="logo-mise">mise</span>
         <span className="logo-amp">&amp;</span>
-        <span className="logo-zaiko">ざいこ</span>
+        <span className="logo-name">しなものノート</span>
       </span>
     </span>
   );

@@ -1,4 +1,4 @@
-/* mise & ざいこ（試作品）の見た目。色は :root の変数で決める */
+/* mise & しなものノート（試作品）の見た目。色は :root の変数で決める */
 :root {
   /* 2026-11-20：ブログ mise & register とそろえた色（オフホワイト・濃い文字・テラコッタ） */
   --bg: #fbf1e4;
@@ -242,11 +242,21 @@ h2, .day-head { font-family: var(--font-heading); }
 .logo-text { display: inline-flex; align-items: baseline; gap: 0.16em; white-space: nowrap; }
 .logo-mise { font-family: 'Cormorant Garamond', 'Times New Roman', serif; font-size: 1.6rem; font-weight: 600; letter-spacing: 0.01em; }
 .logo-amp { font-family: 'Cormorant Garamond', 'Times New Roman', serif; font-style: italic; font-weight: 500; font-size: 1.45rem; color: var(--accent); }
-.logo-zaiko { font-family: var(--font-heading); font-size: 1.05rem; font-weight: 700; letter-spacing: 0.08em; }
-.logo-large .logo-mark { width: 40px; height: 40px; }
-.logo-large .logo-mise { font-size: 2.4rem; }
-.logo-large .logo-amp { font-size: 2.2rem; }
-.logo-large .logo-zaiko { font-size: 1.5rem; }
+.logo-name { font-family: var(--font-heading); font-size: 1.05rem; font-weight: 700; letter-spacing: 0.04em; }
+/* ヘッダー：名前が長い（しなものノート）ので、641〜900px ではメニューを 2 段目に回し、ロゴの右に「機器・障害へ」「ログアウト」を置く */
+@media (min-width: 641px) and (max-width: 900px) {
+  .app-nav { order: 3; flex-basis: 100%; }
+}
+.app-header-inner > a.link-button { margin-left: auto; }
+/* 480px 以下：1 段目にロゴ、2 段目に「機器・障害へ」「ログアウト」、3 段目にメニュー */
+@media (max-width: 480px) {
+  .app-name { flex: 1 0 100%; }
+}
+/* ログイン画面の大きなロゴ。名前が長い（しなものノート）ので、細い画面では幅に合わせて小さくする */
+.logo-large .logo-mark { width: clamp(30px, 9vw, 40px); height: clamp(30px, 9vw, 40px); }
+.logo-large .logo-mise { font-size: clamp(1.75rem, 8.4vw, 2.4rem); }
+.logo-large .logo-amp { font-size: clamp(1.6rem, 7.6vw, 2.2rem); }
+.logo-large .logo-name { font-size: clamp(1rem, 5vw, 1.5rem); }
 .app-name { font-size: inherit; }
 /* ログイン画面の挿絵 */
 .login-illust { display: block; width: 100%; height: auto; border-radius: 8px; margin-bottom: 18px; border: 1px solid var(--line); }
@@ -286,6 +296,6 @@ h2, .day-head { font-family: var(--font-heading); }
   .app-header .logo-mark { width: 22px; height: 22px; }
   .app-header .logo-mise { font-size: 1.3rem; }
   .app-header .logo-amp { font-size: 1.2rem; }
-  .app-header .logo-zaiko { font-size: 0.9rem; }
+  .app-header .logo-name { font-size: 0.9rem; }
   .app-header-inner > .link-button { font-size: 0.8rem; padding: 4px; }
 }

@@ -1,4 +1,4 @@
--- こみせ在庫：最初の版のテーブルを作る
+-- mise & しなものノート：最初の版のテーブルを作る
 -- 設計書：docs/database.md
 -- 日時はすべて timestamptz（UTC で保存し、画面で日本時間にする）
 
@@ -37,7 +37,7 @@ CREATE TABLE products (
     reorder_point  INTEGER      NOT NULL CHECK (reorder_point BETWEEN 0 AND 999999),
     supplier       VARCHAR(100),
     cost_price     INTEGER      CHECK (cost_price BETWEEN 0 AND 9999999),
-    -- 売値（税込み）と税率。こみせレジで使う。こみせ在庫の画面には出さない（2026-11-17 に追加）
+    -- 売値（税込み）と税率。こみせレジで使う。しなものノートの画面には出さない（2026-11-17 に追加）
     sale_price     INTEGER      CHECK (sale_price BETWEEN 0 AND 9999999),
     tax_rate       SMALLINT     CHECK (tax_rate IN (8, 10)),                      -- 8＝軽減税率、10＝標準税率
     status         VARCHAR(10)  NOT NULL DEFAULT 'active' CHECK (status IN ('active', 'ended')), -- R5
@@ -80,7 +80,7 @@ CREATE TABLE stock_movements (
     corrects_id  BIGINT,
     created_by   UUID         NOT NULL,                                            -- 記録した人（Cognito の利用者 ID：sub）
     -- 起きた時刻（2026-11-17 に追加）。レジがオフラインで記録したときは端末の時刻が入る。
-    -- こみせ在庫の画面から入れた記録は、届いた時刻（created_at）と同じ
+    -- しなものノートの画面から入れた記録は、届いた時刻（created_at）と同じ
     occurred_at  TIMESTAMPTZ  NOT NULL DEFAULT now(),
     created_at   TIMESTAMPTZ  NOT NULL DEFAULT now(),                             -- サーバーに届いた時刻
     -- 商品と同じお店の記録だけを入れられる

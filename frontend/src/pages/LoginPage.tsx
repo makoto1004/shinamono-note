@@ -76,7 +76,7 @@ export default function LoginPage() {
         {/* 「mise」の読みがな（ひとことと同じ） */}
         <span className="login-reading" aria-hidden="true">ミーズ</span>
         <h1 id="login-logo"><Logo large /></h1>
-        <p className="login-sub">お店の在庫と商品を、毎日かんたんに。</p>
+        <p className="login-sub">在庫が見える、小さなお店のノート。</p>
 
         <p className="login-catch">
           <span className="login-catch-em">「あれ、まだあったっけ？」</span>はもう不要。

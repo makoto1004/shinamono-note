@@ -4,7 +4,7 @@
 $ErrorActionPreference = 'Stop'
 $root = Split-Path $PSScriptRoot -Parent
 $header = @'
--- mise & ざいこ（在庫・商品管理アプリ）のデータベース
+-- mise & しなものノート（在庫・商品管理アプリ）のデータベース
 -- テーブルを作る SQL と、動作確認用の見本のデータ（架空のお店）をまとめたもの
 -- このファイルは database/make-schema.ps1 で作る。直すときは下の 2 つのもとのファイルを直す
 --   1. database/migrations/0001_init.sql（テーブル・決まり）
