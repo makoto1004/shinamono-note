@@ -5,6 +5,7 @@
 - もとにした書類：[requirements.md](./requirements.md)、[business-rules.md](./business-rules.md)、[screens.md](./screens.md)
 - テーブルを作る SQL：[database/migrations/0001_init.sql](../database/migrations/0001_init.sql)
 - 決まりのテスト：[database/tests/0001_constraints_test.sql](../database/tests/0001_constraints_test.sql)（2026-11-19 に 28 項目すべて合格）
+- 2026-11-28 講師の指摘への対応（2026-11-28 運営者が OK）：[database/migrations/0002_feedback.sql](../database/migrations/0002_feedback.sql) と 11 章。テストは [database/tests/0002_feedback_test.sql](../database/tests/0002_feedback_test.sql)（12 項目すべて合格。0001 のテストも 0002 のあとで合格）。まとめて流すのは `pwsh database/run-db-tests.ps1`
 - データベース：PostgreSQL 17（開発中は Docker。`127.0.0.1:5433`）
 
 ## 1. テーブルの一覧
@@ -267,3 +268,22 @@ docker compose exec db psql -U sorosoro -d sorosoro -c '\d stock_movements'
 ```
 
 - 0001_init.sql は、データベースを最初に作るときだけ自動で流れる。SQL を直したあとは「作り直す」の手順が必要。
+- 2026-11-28 から 0002_feedback.sql もある（compose はファイル名の順に両方流す）。今ある開発用の DB には `psql -f database/migrations/0002_feedback.sql` で足す。
+- 決まりのテストは `pwsh database/run-db-tests.ps1` でも流せる（Docker を使わず、一時的な DB を作って消す）。
+
+## 11. 講師の指摘への対応（2026-11-28、0002_feedback.sql）
+
+| 指摘 | 変えたこと | 守る決まり |
+|---|---|---|
+| 「印を外す」の目的 | products.order_canceled_at（発注を取り消した日時）を足した | 発注済みの印と同時に持たない（CHECK）。販売終了の商品は持たない（CHECK） |
+| 訂正のしかた | stock_movements.replaces_id（訂正後の記録が指す、もとの記録）を足した。取り消しは今の corrects_id | 1 つのもとの記録に取り消し 1 件・訂正後 1 件まで（一意の索引）。訂正後は、もとを取り消したあとにだけ足せる（トリガー）。取り消しの記録は訂正できない（トリガー）。訂正後は同じお店の中なら別の商品でもよい（外部キー (replaces_id, shop_id)）。取り消しと訂正後を 1 つの記録で兼ねない（CHECK） |
+| 売上・粗利 | 表は足さない。出荷の記録と products の売値・仕入れ価格から計算する | 集計用の索引 (shop_id, kind, occurred_at) |
+| 入出荷は必ず履歴に | 変えない（0001 から、記録の書き換え・削除をトリガーで止めている） | ― |
+
+```
+もとの記録  出荷 8（id 10）── 取り消し  入荷 8（corrects_id = 10）
+                          └─ 訂正後    出荷 5（replaces_id = 10。別の商品でもよい）
+```
+
+- 訂正後の記録は、ふつうの入荷・出荷と同じく、また訂正できる。
+- 売上・粗利の月（R11）は、取り消しは corrects_id の、訂正後は replaces_id の、もとの記録の起きた月で数える（API の SQL で行う）。

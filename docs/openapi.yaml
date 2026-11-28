@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: mise & しなものノート API
-  version: 0.4.0
+  version: 0.5.0
   description: |
     小さなお店の在庫・商品管理アプリ mise & しなものノート の API（最初の版）。
     - 画面（React）と処理（Go）のあいだのやり取りを決める。
@@ -156,10 +156,12 @@ paths:
       - $ref: '#/components/parameters/ProductId'
     patch:
       tags: [商品]
-      summary: 発注済みの印を付ける・外す（S2、F8・R9）
+      summary: 発注済みの印を付ける・発注を取り消す（S2・S4、F8・R9）
       description: |
-        ordered が true なら今の日時を ordered_at にしまう（すでに印があれば日時を新しくする）。
-        false なら ordered_at を空にする。入荷を記録したときは、この API を呼ばなくても自動で外れる。
+        ordered が true なら今の日時を ordered_at にしまう（すでに印があれば日時を新しくする）。order_canceled_at は空にする。
+        false は「発注を取り消す」（2026-11-28 変更）：ordered_at を空にし、今の日時を order_canceled_at にしまう。
+        印がないときに false を送っても何も変えない（order_canceled_at も変えない）。
+        入荷を記録したときは、この API を呼ばなくても印が自動で外れる（order_canceled_at は入れない）。
         発注の数・発注書は 2つ目の版で作る。
       requestBody:
         required: true
@@ -221,9 +223,7 @@ paths:
         商品の行をロックして（ほかの操作を待たせて）から、在庫の確認 → 在庫の更新 → 記録の追加を
         1 つのまとまり（トランザクション）で行う。2 つの端末から同時に出荷しても在庫はマイナスにならない。
         入荷（in）のときは、同じまとまりの中で発注済みの印（ordered_at）を空にする（R9）。
-        ただし訂正の入荷（corrects_id あり）は品物が届いたわけではないので、印を外さない（2026-11-23 に追加）。
-        訂正（R7）も、反対の種類の記録としてこの API で足す（メモに「訂正：元の記録の日時」）。
-        訂正のときは corrects_id に、直したもとの記録の id を入れる（2026-11-19 に追加）。
+        2026-11-28 変更：訂正はこの API ではなく POST /api/stock-movements/{id}/correct で行う。corrects_id は受け付けない。
       requestBody:
         required: true
         content:
@@ -247,8 +247,132 @@ paths:
             記録できない。error.code で理由を返す。
             - INSUFFICIENT_STOCK：在庫より多い出荷（R1）。error.current_stock に今の在庫
             - PRODUCT_ENDED：販売終了の商品
-            - INVALID_CORRECTION：訂正のもとが登録の記録・別の商品の記録・同じ向きの種類（R7）
           content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } }
+        '422': { $ref: '#/components/responses/ValidationError' }
+
+  /api/stock-movements/{id}:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        schema: { type: integer, minimum: 1 }
+    get:
+      tags: [在庫の記録]
+      summary: 記録を 1 件取る（S8 でもとの記録を出す。2026-11-28 追加）
+      responses:
+        '200':
+          description: 記録
+          content: { application/json: { schema: { $ref: '#/components/schemas/StockMovement' } } }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+
+  /api/stock-movements/{id}/correct:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        description: 間違えた（もとの）記録の id
+        schema: { type: integer, minimum: 1 }
+    post:
+      tags: [在庫の記録]
+      summary: 記録を訂正する（S8・F10・R7。2026-11-28 追加）
+      description: |
+        1 つのトランザクションで、次の記録を足す。もとの記録は直さない・消さない。
+        1. 取り消しの記録：もとの商品に、もとと反対の種類・同じ数（corrects_id＝もとの記録）
+        2. 訂正後の記録：送った商品・種類・数（replaces_id＝もとの記録）。cancel_only が true なら作らない
+        関係する商品の行は、番号の小さい順にロックする。どちらかで在庫がマイナスになるなら、どちらも記録しない。
+        メモはアプリが「訂正：（もとの起きた日時）の記録」を付け、送った note はそのあとに続ける。
+        訂正の入荷では、発注済みの印を外さない。
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [cancel_only]
+              additionalProperties: false
+              properties:
+                cancel_only: { type: boolean, description: true なら取り消しだけ（記録そのものが間違い） }
+                product_id: { type: integer, description: 正しい商品。cancel_only が false なら必須。販売中の商品だけ }
+                kind: { type: string, enum: [in, out], description: 正しい種類。cancel_only が false なら必須 }
+                quantity: { type: integer, minimum: 1, maximum: 999999, description: 正しい数。cancel_only が false なら必須 }
+                note: { type: [string, 'null'], maxLength: 150 }
+      responses:
+        '201':
+          description: 訂正できた
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [reversal, replacement]
+                properties:
+                  reversal: { $ref: '#/components/schemas/StockMovement' }
+                  replacement:
+                    oneOf:
+                      - { $ref: '#/components/schemas/StockMovement' }
+                      - { type: 'null' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409':
+          description: |
+            訂正できない（どれも記録していない）。error.code で理由を返す。
+            - INSUFFICIENT_STOCK：取り消し・訂正後で在庫がマイナスになる。error.message に商品名と今の在庫
+            - PRODUCT_ENDED：訂正後の商品が販売終了
+            - NOT_CORRECTABLE：もとが登録の記録・訂正済み・取り消しの記録
+          content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } }
+        '422':
+          description: 入力の誤り。正しい内容がもとと同じときは error.code が NO_CHANGE
+          content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } }
+
+  /api/reports/sales:
+    get:
+      tags: [売上]
+      summary: 月の売上・粗利（S9・F9・R11。2026-11-28 追加）
+      description: |
+        その月（日本時間）の出荷を商品ごとに集める。訂正の取り消し・訂正後の記録は、もとの記録の起きた月で数える。
+        販売数＝出荷の数 − 出荷を取り消した数。売上＝販売数 × 今の売値、原価＝販売数 × 今の仕入れ価格。
+        売値・仕入れ価格がない商品は、その値を null にし、合計に入れない。販売数が 0 の商品は出さない。
+      parameters:
+        - name: month
+          in: query
+          required: true
+          description: 例：2026-11
+          schema: { type: string, pattern: '^[0-9]{4}-(0[1-9]|1[0-2])$' }
+      responses:
+        '200':
+          description: 売上・粗利
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [month, items, total, missing_sale_price_count, missing_cost_price_count]
+                properties:
+                  month: { type: string }
+                  items:
+                    type: array
+                    description: 売上の多い順。売上が null の商品は最後（その中は商品コード順）
+                    items:
+                      type: object
+                      required: [product_id, product_code, product_name, quantity, sales, cost, gross_profit]
+                      properties:
+                        product_id: { type: integer }
+                        product_code: { type: string }
+                        product_name: { type: string }
+                        quantity: { type: integer, description: 販売数 }
+                        sales: { type: [integer, 'null'] }
+                        cost: { type: [integer, 'null'] }
+                        gross_profit: { type: [integer, 'null'], description: 売値と仕入れ価格の両方があるときだけ }
+                  total:
+                    type: object
+                    required: [sales, cost, gross_profit]
+                    description: 粗利の合計は、売値と仕入れ価格の両方がある商品だけで出す
+                    properties:
+                      sales: { type: integer }
+                      cost: { type: integer }
+                      gross_profit: { type: integer }
+                  missing_sale_price_count: { type: integer }
+                  missing_cost_price_count: { type: integer }
+        '401': { $ref: '#/components/responses/Unauthorized' }
         '422': { $ref: '#/components/responses/ValidationError' }
 
   /api/stock-movements/bulk:
@@ -322,7 +446,7 @@ components:
 
     Product:
       type: object
-      required: [id, code, name, stock, reorder_point, supplier, cost_price, stock_value, status, is_low, ordered_at, order_state, created_at, updated_at]
+      required: [id, code, name, stock, reorder_point, supplier, cost_price, sale_price, stock_value, status, is_low, ordered_at, order_canceled_at, order_state, created_at, updated_at]
       properties:
         id: { type: integer }
         code: { type: string, maxLength: 32 }
@@ -331,6 +455,11 @@ components:
         reorder_point: { type: integer, minimum: 0, maximum: 999999 }
         supplier: { type: [string, 'null'], maxLength: 100 }
         cost_price: { type: [integer, 'null'], minimum: 0, maximum: 9999999 }
+        sale_price: { type: [integer, 'null'], minimum: 0, maximum: 9999999, description: 売値（税込）。2026-11-28 追加 }
+        order_canceled_at:
+          type: [string, 'null']
+          format: date-time
+          description: 発注を取り消した日時（R9。2026-11-28 追加）。発注済みにすると null に戻る
         stock_value:
           type: [integer, 'null']
           description: 在庫の金額（仕入れ価格 × 在庫数）。仕入れ価格がなければ null
@@ -372,6 +501,7 @@ components:
         reorder_point: { type: integer, minimum: 0, maximum: 999999 }
         supplier: { type: [string, 'null'], maxLength: 100 }
         cost_price: { type: [integer, 'null'], minimum: 0, maximum: 9999999 }
+        sale_price: { type: [integer, 'null'], minimum: 0, maximum: 9999999 }
 
     ProductUpdate:
       type: object
@@ -384,6 +514,7 @@ components:
         reorder_point: { type: integer, minimum: 0, maximum: 999999 }
         supplier: { type: [string, 'null'], maxLength: 100 }
         cost_price: { type: [integer, 'null'], minimum: 0, maximum: 9999999 }
+        sale_price: { type: [integer, 'null'], minimum: 0, maximum: 9999999 }
 
     StockMovementKind:
       type: string
@@ -399,14 +530,11 @@ components:
           type: string
           enum: [in, out]
         quantity: { type: integer, minimum: 1, maximum: 999999 }
-        note: { type: [string, 'null'], maxLength: 200, description: 訂正のときは「訂正」と書く（R7） }
-        corrects_id:
-          type: [integer, 'null']
-          description: 訂正のときだけ、直したもとの記録の id（R7）。同じ商品の入荷・出荷の記録で、種類は反対にする
+        note: { type: [string, 'null'], maxLength: 200 }
 
     StockMovement:
       type: object
-      required: [id, product_id, product_code, product_name, kind, quantity, stock_after, note, corrects_id, is_corrected, created_by, created_at]
+      required: [id, product_id, product_code, product_name, product_status, kind, quantity, stock_after, note, corrects_id, replaces_id, is_corrected, created_by, occurred_at, created_at]
       properties:
         id: { type: integer }
         product_id: { type: integer }
@@ -416,16 +544,21 @@ components:
         quantity: { type: integer }
         stock_after: { type: integer }
         note: { type: [string, 'null'] }
+        product_status: { $ref: '#/components/schemas/ProductStatus' }
         corrects_id:
           type: [integer, 'null']
-          description: 訂正の記録なら、直したもとの記録の id。ふつうの記録は null
+          description: 取り消しの記録なら、取り消したもとの記録の id（履歴に「訂正の取り消し」）。ふつうの記録は null
+        replaces_id:
+          type: [integer, 'null']
+          description: 訂正後の記録なら、もとの記録の id（履歴に「訂正後」。2026-11-28 追加）
         is_corrected:
           type: boolean
-          description: この記録を直す訂正の記録が 1 件以上あれば true（履歴に「訂正済み」と出す）
+          description: この記録が取り消されていれば true（履歴に「訂正済み」と出し、［訂正］を出さない）
         created_by:
           type: string
           format: uuid
           description: 記録した人（Cognito の利用者 ID：sub）
+        occurred_at: { type: string, format: date-time, description: 起きた時刻 }
         created_at: { type: string, format: date-time }
 
     Error:
