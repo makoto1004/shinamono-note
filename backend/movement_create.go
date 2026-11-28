@@ -1,6 +1,6 @@
 package main
 
-// 入荷・出荷・訂正の記録（POST /api/stock-movements、画面 S5）
+// 入荷・出荷の記録（POST /api/stock-movements、画面 S5）。訂正は movement_correct.go（2026-11-28 から）
 // 商品の行をロックしてから「在庫の確認 → 在庫の更新 → 記録の追加」を 1 つのトランザクションで行う。
 // 2 つの端末から同時に出荷しても、あとの方は前の方が終わるまで待つので、在庫はマイナスにならない（R1）
 
@@ -30,15 +30,10 @@ func (in *movementCreate) validate() map[string]string {
 	checkInt(f, "quantity", in.Quantity, "数", 1, 999999, true) // R6
 	checkText(f, "note", in.Note, "メモ", 200, false)
 	in.Note = emptyToNil(in.Note)
-	if in.CorrectsID != nil && *in.CorrectsID < 1 {
-		f["corrects_id"] = "訂正のもとの記録を正しく指定してください"
+	if in.CorrectsID != nil {
+		f["corrects_id"] = "訂正は、履歴の［訂正］（記録の訂正の画面）から行ってください"
 	}
 	return f
-}
-
-func writeInvalidCorrection(w http.ResponseWriter) {
-	writeError(w, http.StatusConflict, "INVALID_CORRECTION",
-		"訂正は、同じ商品の入荷・出荷の記録に、反対の種類で記録してください（登録の記録は訂正できません）", nil)
 }
 
 // POST /api/stock-movements
@@ -80,27 +75,6 @@ func (h *movementHandler) create(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	// 訂正（R7）：もとの記録が同じお店・同じ商品で、入荷・出荷の反対の種類か
-	if in.CorrectsID != nil {
-		var origProduct int64
-		var origKind string
-		err := tx.QueryRowContext(ctx,
-			`SELECT product_id, kind FROM stock_movements WHERE id = $1 AND shop_id = $2`,
-			*in.CorrectsID, h.cfg.DevShopID).Scan(&origProduct, &origKind)
-		if errors.Is(err, sql.ErrNoRows) {
-			writeInvalidCorrection(w)
-			return
-		}
-		if err != nil {
-			writeInternal(w, r, err)
-			return
-		}
-		if origProduct != *in.ProductID || origKind == "initial" || origKind == *in.Kind {
-			writeInvalidCorrection(w)
-			return
-		}
-	}
-
 	after := stock + *in.Quantity
 	if *in.Kind == "out" {
 		if *in.Quantity > stock { // R1
@@ -116,9 +90,8 @@ func (h *movementHandler) create(w http.ResponseWriter, r *http.Request) {
 		after = stock - *in.Quantity
 	}
 
-	// 在庫を変える。入荷なら発注済みの印も外す（R9）。
-	// ただし訂正の入荷は、品物が届いたわけではないので外さない
-	unmark := *in.Kind == "in" && in.CorrectsID == nil
+	// 在庫を変える。入荷なら発注済みの印も外す（R9）
+	unmark := *in.Kind == "in"
 	p, err := scanProduct(tx.QueryRowContext(ctx, `
 		UPDATE products
 		   SET stock = $1,
@@ -133,13 +106,13 @@ func (h *movementHandler) create(w http.ResponseWriter, r *http.Request) {
 	m := movementJSON{
 		ProductID: p.ID, ProductCode: p.Code, ProductName: p.Name,
 		Kind: *in.Kind, Quantity: *in.Quantity, StockAfter: after,
-		Note: in.Note, CorrectsID: in.CorrectsID, CreatedBy: h.cfg.DevUserSub,
+		Note: in.Note, CreatedBy: h.cfg.DevUserSub, ProductStatus: p.Status,
 	}
 	err = tx.QueryRowContext(ctx, `
-		INSERT INTO stock_movements (shop_id, product_id, kind, quantity, stock_after, note, corrects_id, created_by)
-		VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
-		RETURNING id, created_at`,
-		h.cfg.DevShopID, p.ID, m.Kind, m.Quantity, m.StockAfter, m.Note, m.CorrectsID, m.CreatedBy).Scan(&m.ID, &m.CreatedAt)
+		INSERT INTO stock_movements (shop_id, product_id, kind, quantity, stock_after, note, created_by)
+		VALUES ($1, $2, $3, $4, $5, $6, $7)
+		RETURNING id, occurred_at, created_at`,
+		h.cfg.DevShopID, p.ID, m.Kind, m.Quantity, m.StockAfter, m.Note, m.CreatedBy).Scan(&m.ID, &m.OccurredAt, &m.CreatedAt)
 	if err != nil {
 		writeInternal(w, r, err)
 		return

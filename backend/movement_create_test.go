@@ -142,41 +142,14 @@ func TestCreateMovement_入力のエラー(t *testing.T) {
 	}
 }
 
-func TestCreateMovement_訂正(t *testing.T) {
+// 2026-11-28：訂正は POST /api/stock-movements/{id}/correct で行う。この API は corrects_id を受け付けない
+func TestCreateMovement_訂正のもとは受け付けない(t *testing.T) {
 	clearProducts(t)
 	p := createProduct(t, `{"code":"A","name":"豆","initial_stock":10,"reorder_point":1}`)
-	q := createProduct(t, `{"code":"B","name":"茶","initial_stock":10,"reorder_point":1}`)
 	_, out := postMovement(t, fmt.Sprintf(`{"product_id":%d,"kind":"out","quantity":8}`, p.ID))
-
-	// 5 個のところを 8 個出荷した → 3 個の入荷で訂正
-	rec, fix := postMovement(t, fmt.Sprintf(`{"product_id":%d,"kind":"in","quantity":3,"note":"訂正：出荷の入れ間違い","corrects_id":%d}`, p.ID, out.Movement.ID))
-	if rec.Code != http.StatusCreated || fix.Product.Stock != 5 || fix.Movement.CorrectsID == nil || *fix.Movement.CorrectsID != out.Movement.ID {
-		t.Fatalf("訂正できません：%d %s", rec.Code, rec.Body.String())
+	rec, _ := postMovement(t, fmt.Sprintf(`{"product_id":%d,"kind":"in","quantity":3,"corrects_id":%d}`, p.ID, out.Movement.ID))
+	if rec.Code != http.StatusUnprocessableEntity {
+		t.Fatalf("422 になりません：%d %s", rec.Code, rec.Body.String())
 	}
-
-	// 訂正の入荷では、発注済みの印を外さない（品物が届いたわけではないため。R9）
-	doRequest(t, http.MethodPatch, productPath(p.ID, "/order"), `{"ordered":true}`)
-	_, out2 := postMovement(t, fmt.Sprintf(`{"product_id":%d,"kind":"out","quantity":2}`, p.ID))
-	rec, fix2 := postMovement(t, fmt.Sprintf(`{"product_id":%d,"kind":"in","quantity":1,"corrects_id":%d}`, p.ID, out2.Movement.ID))
-	if rec.Code != http.StatusCreated || fix2.Product.OrderedAt == nil {
-		t.Errorf("訂正の入荷で発注済みの印が外れています：%d %s", rec.Code, rec.Body.String())
-	}
-
-	var initialID int64
-	testDB.QueryRow(`SELECT id FROM stock_movements WHERE product_id = $1 AND kind = 'initial'`, p.ID).Scan(&initialID)
-	bad := map[string]string{
-		"同じ向きの種類":    fmt.Sprintf(`{"product_id":%d,"kind":"out","quantity":1,"corrects_id":%d}`, p.ID, out.Movement.ID),
-		"登録の記録を訂正":   fmt.Sprintf(`{"product_id":%d,"kind":"out","quantity":1,"corrects_id":%d}`, p.ID, initialID),
-		"別の商品の記録を訂正": fmt.Sprintf(`{"product_id":%d,"kind":"in","quantity":1,"corrects_id":%d}`, q.ID, out.Movement.ID),
-		"ない記録を訂正":    fmt.Sprintf(`{"product_id":%d,"kind":"in","quantity":1,"corrects_id":%d}`, p.ID, out.Movement.ID+999),
-	}
-	for name, body := range bad {
-		t.Run(name, func(t *testing.T) {
-			rec, _ := postMovement(t, body)
-			if rec.Code != http.StatusConflict {
-				t.Fatalf("409 になりません：%d %s", rec.Code, rec.Body.String())
-			}
-			mustContain(t, rec.Body.String(), `"code":"INVALID_CORRECTION"`)
-		})
-	}
+	mustContain(t, rec.Body.String(), `"corrects_id"`)
 }

@@ -133,6 +133,14 @@ func (h *productHandler) update(w http.ResponseWriter, r *http.Request) {
 			}
 			checkInt(f, key, n, "仕入れ価格", 0, 9999999, false)
 			set(key, n)
+		case "sale_price": // 売値（税込。2026-11-28 追加）。null で空にできる
+			var n *int
+			if json.Unmarshal(val, &n) != nil {
+				f[key] = "売値は 0 から 9,999,999 までの整数で入れてください"
+				continue
+			}
+			checkInt(f, key, n, "売値", 0, 9999999, false)
+			set(key, n)
 		case "stock":
 			f[key] = "在庫数は、入荷・出荷の記録で変えてください"
 		case "status":
@@ -175,12 +183,14 @@ func (h *productHandler) setStatus(w http.ResponseWriter, r *http.Request) {
 	h.writeUpdated(w, r, h.db.QueryRowContext(r.Context(), `
 		UPDATE products
 		   SET status = $1::varchar,
-		       ordered_at = CASE WHEN $1::varchar = 'ended' THEN NULL ELSE ordered_at END
+		       ordered_at = CASE WHEN $1::varchar = 'ended' THEN NULL ELSE ordered_at END,
+		       order_canceled_at = CASE WHEN $1::varchar = 'ended' THEN NULL ELSE order_canceled_at END
 		 WHERE id = $2 AND shop_id = $3
 		RETURNING `+productColumns, *in.Status, id, h.cfg.DevShopID))
 }
 
-// PATCH /api/products/{id}/order：発注済みの印を付ける（今の日時）・外す（R9）
+// PATCH /api/products/{id}/order：発注済みの印を付ける（今の日時）・発注を取り消す（R9）
+// 取り消すと、取り消した日時を残す（2026-11-28）。印がないときの取り消しは何も変えない
 func (h *productHandler) setOrder(w http.ResponseWriter, r *http.Request) {
 	id, ok := pathID(w, r)
 	if !ok {
@@ -194,13 +204,18 @@ func (h *productHandler) setOrder(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if in.Ordered == nil {
-		writeValidation(w, map[string]string{"ordered": "true（印を付ける）か false（外す）を指定してください"})
+		writeValidation(w, map[string]string{"ordered": "true（発注済みにする）か false（発注を取り消す）を指定してください"})
 		return
 	}
 	// 販売終了の商品に印を付けると、DB の決まり（products_ordered_only_active）で止まり 409 になる
 	h.writeUpdated(w, r, h.db.QueryRowContext(r.Context(), `
 		UPDATE products
-		   SET ordered_at = CASE WHEN $1 THEN now() ELSE NULL END
+		   SET ordered_at = CASE WHEN $1 THEN now() ELSE NULL END,
+		       order_canceled_at = CASE
+		         WHEN $1 THEN NULL
+		         WHEN ordered_at IS NOT NULL THEN now()
+		         ELSE order_canceled_at
+		       END
 		 WHERE id = $2 AND shop_id = $3
 		RETURNING `+productColumns, *in.Ordered, id, h.cfg.DevShopID))
 }

@@ -119,7 +119,7 @@ func (h *movementHandler) bulkOut(w http.ResponseWriter, r *http.Request) {
 		after := stocks[*l.ProductID].stock - *l.Quantity
 		m := movementJSON{
 			ProductID: *l.ProductID, Kind: "out", Quantity: *l.Quantity, StockAfter: after,
-			Note: in.Note, CreatedBy: h.cfg.DevUserSub,
+			Note: in.Note, CreatedBy: h.cfg.DevUserSub, ProductStatus: "active",
 		}
 		err := tx.QueryRowContext(ctx,
 			`UPDATE products SET stock = $1 WHERE id = $2 AND shop_id = $3 RETURNING code, name`,
@@ -128,8 +128,8 @@ func (h *movementHandler) bulkOut(w http.ResponseWriter, r *http.Request) {
 			err = tx.QueryRowContext(ctx, `
 				INSERT INTO stock_movements (shop_id, product_id, kind, quantity, stock_after, note, created_by)
 				VALUES ($1, $2, 'out', $3, $4, $5, $6)
-				RETURNING id, created_at`,
-				h.cfg.DevShopID, m.ProductID, m.Quantity, after, m.Note, m.CreatedBy).Scan(&m.ID, &m.CreatedAt)
+				RETURNING id, occurred_at, created_at`,
+				h.cfg.DevShopID, m.ProductID, m.Quantity, after, m.Note, m.CreatedBy).Scan(&m.ID, &m.OccurredAt, &m.CreatedAt)
 		}
 		if err != nil {
 			writeInternal(w, r, err)

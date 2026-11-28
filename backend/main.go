@@ -74,6 +74,10 @@ func newHandler(db *sql.DB, cfg config) http.Handler {
 	mux.HandleFunc("GET /api/stock-movements", m.list)
 	mux.HandleFunc("POST /api/stock-movements", m.create)
 	mux.HandleFunc("POST /api/stock-movements/bulk", m.bulkOut)
+	// 2026-11-28 追加：記録を 1 件取る・訂正（S8）、売上・粗利（S9）
+	mux.HandleFunc("GET /api/stock-movements/{id}", m.get)
+	mux.HandleFunc("POST /api/stock-movements/{id}/correct", m.correct)
+	mux.HandleFunc("GET /api/reports/sales", m.sales)
 	return mux
 }
 

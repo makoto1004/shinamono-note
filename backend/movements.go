@@ -1,10 +1,11 @@
 package main
 
-// 在庫の記録（履歴）の API：GET /api/stock-movements（画面 S6）
+// 在庫の記録（履歴）の API：GET /api/stock-movements（画面 S6）・GET /api/stock-movements/{id}（画面 S8）
 // stock_movements と products の 2 つの表をつないで（JOIN）、記録に商品コードと商品名を付けて返す
 
 import (
 	"database/sql"
+	"errors"
 	"net/http"
 	"strconv"
 	"time"
@@ -16,17 +17,22 @@ type movementHandler struct {
 }
 
 type movementJSON struct {
-	ID          int64     `json:"id"`
-	ProductID   int64     `json:"product_id"`
-	ProductCode string    `json:"product_code"`
-	ProductName string    `json:"product_name"`
-	Kind        string    `json:"kind"`
-	Quantity    int       `json:"quantity"`
-	StockAfter  int       `json:"stock_after"`
-	Note        *string   `json:"note"`
-	CorrectsID  *int64    `json:"corrects_id"`
+	ID          int64  `json:"id"`
+	ProductID   int64  `json:"product_id"`
+	ProductCode string `json:"product_code"`
+	ProductName string `json:"product_name"`
+	// 商品の今の状態（販売中・販売終了）。履歴の［訂正］を出すかに使う（2026-11-28 追加）
+	ProductStatus string  `json:"product_status"`
+	Kind          string  `json:"kind"`
+	Quantity      int     `json:"quantity"`
+	StockAfter    int     `json:"stock_after"`
+	Note          *string `json:"note"`
+	CorrectsID    *int64  `json:"corrects_id"`
+	// 訂正後の記録なら、もとの記録（2026-11-28 追加）
+	ReplacesID  *int64    `json:"replaces_id"`
 	IsCorrected bool      `json:"is_corrected"`
 	CreatedBy   string    `json:"created_by"`
+	OccurredAt  time.Time `json:"occurred_at"`
 	CreatedAt   time.Time `json:"created_at"`
 }
 
@@ -62,13 +68,7 @@ func (h *movementHandler) list(w http.ResponseWriter, r *http.Request) {
 	}
 
 	// 1 件多く読み、続きがあるかを見分ける
-	rows, err := h.db.QueryContext(r.Context(), `
-		SELECT m.id, m.product_id, p.code, p.name, m.kind, m.quantity, m.stock_after,
-		       m.note, m.corrects_id,
-		       EXISTS (SELECT 1 FROM stock_movements c WHERE c.corrects_id = m.id) AS is_corrected,
-		       m.created_by, m.created_at
-		  FROM stock_movements m
-		  JOIN products p ON p.id = m.product_id AND p.shop_id = m.shop_id
+	rows, err := h.db.QueryContext(r.Context(), movementSelect+`
 		 WHERE m.shop_id = $1
 		   AND ($2::bigint IS NULL OR m.product_id = $2)
 		   AND ($3::bigint IS NULL OR (m.occurred_at, m.id) <
@@ -84,19 +84,10 @@ func (h *movementHandler) list(w http.ResponseWriter, r *http.Request) {
 
 	list := movementList{Items: []movementJSON{}}
 	for rows.Next() {
-		var m movementJSON
-		var note sql.NullString
-		var corrects sql.NullInt64
-		if err := rows.Scan(&m.ID, &m.ProductID, &m.ProductCode, &m.ProductName, &m.Kind, &m.Quantity,
-			&m.StockAfter, &note, &corrects, &m.IsCorrected, &m.CreatedBy, &m.CreatedAt); err != nil {
+		m, err := scanMovement(rows)
+		if err != nil {
 			writeInternal(w, r, err)
 			return
-		}
-		if note.Valid {
-			m.Note = &note.String
-		}
-		if corrects.Valid {
-			m.CorrectsID = &corrects.Int64
 		}
 		list.Items = append(list.Items, m)
 	}
@@ -122,4 +113,60 @@ func parseOptionalID(s string) (*int64, bool) {
 		return nil, false
 	}
 	return &n, true
+}
+
+// 記録の 1 行を読む SELECT（商品と JOIN して、商品コード・商品名・状態を付ける）
+// is_corrected：この記録が取り消されていれば true（履歴に「訂正済み」）
+const movementSelect = `
+	SELECT m.id, m.product_id, p.code, p.name, p.status, m.kind, m.quantity, m.stock_after,
+	       m.note, m.corrects_id, m.replaces_id,
+	       EXISTS (SELECT 1 FROM stock_movements c WHERE c.corrects_id = m.id) AS is_corrected,
+	       m.created_by, m.occurred_at, m.created_at
+	  FROM stock_movements m
+	  JOIN products p ON p.id = m.product_id AND p.shop_id = m.shop_id`
+
+func scanMovement(s scanner) (movementJSON, error) {
+	var m movementJSON
+	var note sql.NullString
+	var corrects, replaces sql.NullInt64
+	err := s.Scan(&m.ID, &m.ProductID, &m.ProductCode, &m.ProductName, &m.ProductStatus, &m.Kind, &m.Quantity,
+		&m.StockAfter, &note, &corrects, &replaces, &m.IsCorrected, &m.CreatedBy, &m.OccurredAt, &m.CreatedAt)
+	if err != nil {
+		return m, err
+	}
+	if note.Valid {
+		m.Note = &note.String
+	}
+	if corrects.Valid {
+		m.CorrectsID = &corrects.Int64
+	}
+	if replaces.Valid {
+		m.ReplacesID = &replaces.Int64
+	}
+	return m, nil
+}
+
+// 記録が見つからないとき（404）。となりのお店の記録も「見つからない」にする
+func writeMovementNotFound(w http.ResponseWriter) {
+	writeError(w, http.StatusNotFound, "NOT_FOUND", "記録が見つかりません", nil)
+}
+
+// GET /api/stock-movements/{id}
+func (h *movementHandler) get(w http.ResponseWriter, r *http.Request) {
+	id, err := strconv.ParseInt(r.PathValue("id"), 10, 64)
+	if err != nil || id < 1 {
+		writeMovementNotFound(w)
+		return
+	}
+	m, err := scanMovement(h.db.QueryRowContext(r.Context(),
+		movementSelect+` WHERE m.id = $1 AND m.shop_id = $2`, id, h.cfg.DevShopID))
+	if errors.Is(err, sql.ErrNoRows) {
+		writeMovementNotFound(w)
+		return
+	}
+	if err != nil {
+		writeInternal(w, r, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, m)
 }

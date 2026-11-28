@@ -18,11 +18,11 @@ const testDBName = "sorosoro_test"
 
 // テストで使うお店（TestMain で作る）
 var (
-	testDB        *sql.DB
-	testShopID    int64 // ログインの代わりに使うお店
-	otherShopID   int64 // となりのお店（データが混ざらないかを確かめる）
-	testUserSub   = "00000000-0000-4000-8000-000000000001"
-	migrationFile = "../database/migrations/0001_init.sql"
+	testDB         *sql.DB
+	testShopID     int64 // ログインの代わりに使うお店
+	otherShopID    int64 // となりのお店（データが混ざらないかを確かめる）
+	testUserSub    = "00000000-0000-4000-8000-000000000001"
+	migrationFiles = []string{"../database/migrations/0001_init.sql", "../database/migrations/0002_feedback.sql"}
 )
 
 func TestMain(m *testing.M) {
@@ -41,7 +41,7 @@ func TestMain(m *testing.M) {
 	os.Exit(code)
 }
 
-// sorosoro_test を消して作り直し、0001_init.sql を流して、お店を 2 つ入れる
+// sorosoro_test を消して作り直し、0001・0002 の SQL を流して、お店を 2 つ入れる
 func resetTestDB(base string) error {
 	admin, err := sql.Open("postgres", base)
 	if err != nil {
@@ -64,12 +64,14 @@ func resetTestDB(base string) error {
 	if err != nil {
 		return err
 	}
-	ddl, err := os.ReadFile(migrationFile)
-	if err != nil {
-		return err
-	}
-	if _, err := testDB.Exec(string(ddl)); err != nil {
-		return fmt.Errorf("0001_init.sql：%w", err)
+	for _, f := range migrationFiles {
+		ddl, err := os.ReadFile(f)
+		if err != nil {
+			return err
+		}
+		if _, err := testDB.Exec(string(ddl)); err != nil {
+			return fmt.Errorf("%s：%w", f, err)
+		}
 	}
 	if err := testDB.QueryRow(`INSERT INTO shops (name) VALUES ('テストの小店') RETURNING id`).Scan(&testShopID); err != nil {
 		return err
