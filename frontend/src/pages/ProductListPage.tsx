@@ -65,13 +65,14 @@ export default function ProductListPage() {
   function stop(e: MouseEvent) {
     e.stopPropagation();
   }
-  // 発注済みの印を付ける・外す。できなかったら理由を出す
+  // 発注済みにする・発注を取り消す。できなかったら理由を出す
   async function changeOrdered(p: Product, on: boolean) {
     const err = await setOrdered(p.id, on);
     if (err) window.alert(err);
   }
-  function unmark(p: Product) {
-    if (window.confirm(`「${p.name}」の発注済みの印を外しますか？`)) void changeOrdered(p, false);
+  // 発注を取り消す（R9。2026-11-28 に「印を外す」から名前を変えた）
+  function cancelOrder(p: Product) {
+    if (window.confirm(`「${p.name}」の発注を取り消しますか？\n入荷待ちから外れ、未発注に戻ります。`)) void changeOrdered(p, false);
   }
 
   return (
@@ -140,7 +141,7 @@ export default function ProductListPage() {
                   {state === 'waiting' && p.orderedAt && (
                     <div className="order-mark">
                       発注済み {shortDate(p.orderedAt)}
-                      <button type="button" className="link-button small" onClick={(e) => { stop(e); unmark(p); }}>印を外す</button>
+                      <button type="button" className="link-button small" onClick={(e) => { stop(e); cancelOrder(p); }}>発注を取り消す</button>
                     </div>
                   )}
                 </div>

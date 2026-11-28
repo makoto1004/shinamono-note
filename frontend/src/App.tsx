@@ -1,28 +1,35 @@
 // 画面のつなぎ方（どの URL でどの画面を出すか）
+// 2026-11-28：/ はトップページ（ヘッダーに［ログイン］）、商品一覧は /products に変えた（講師の指摘 1）
 import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom';
 import Layout from './components/Layout';
 import { StoreProvider } from './store';
 import BulkOutPage from './pages/BulkOutPage';
+import CorrectPage from './pages/CorrectPage';
 import HistoryPage from './pages/HistoryPage';
-import LoginPage from './pages/LoginPage';
 import ProductEditPage from './pages/ProductEditPage';
 import ProductListPage from './pages/ProductListPage';
 import ProductNewPage from './pages/ProductNewPage';
+import SalesPage from './pages/SalesPage';
 import StockMovePage from './pages/StockMovePage';
+import TopPage from './pages/TopPage';
 
 export default function App() {
   return (
     <StoreProvider>
       <BrowserRouter>
         <Routes>
-          <Route path="/login" element={<LoginPage />} />
+          <Route path="/" element={<TopPage />} />
+          {/* 前のログイン画面の URL は、トップページに移す */}
+          <Route path="/login" element={<Navigate to="/" replace />} />
           <Route element={<Layout />}>
-            <Route path="/" element={<ProductListPage />} />
+            <Route path="/products" element={<ProductListPage />} />
             <Route path="/products/new" element={<ProductNewPage />} />
             <Route path="/products/:id/edit" element={<ProductEditPage />} />
             <Route path="/moves/new" element={<StockMovePage />} />
             <Route path="/moves/bulk" element={<BulkOutPage />} />
             <Route path="/history" element={<HistoryPage />} />
+            <Route path="/history/:id/correct" element={<CorrectPage />} />
+            <Route path="/sales" element={<SalesPage />} />
           </Route>
           <Route path="*" element={<Navigate to="/" replace />} />
         </Routes>

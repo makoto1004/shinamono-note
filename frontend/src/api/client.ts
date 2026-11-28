@@ -49,8 +49,10 @@ export type ApiProduct = {
   reorder_point: number;
   supplier: string | null;
   cost_price: number | null;
+  sale_price: number | null;
   status: 'active' | 'ended';
   ordered_at: string | null;
+  order_canceled_at: string | null;
 };
 
 export type ApiMovement = {
@@ -60,6 +62,27 @@ export type ApiMovement = {
   quantity: number;
   stock_after: number;
   note: string | null;
+  product_status: 'active' | 'ended';
   corrects_id: number | null;
+  replaces_id: number | null;
+  is_corrected: boolean;
+  occurred_at: string;
   created_at: string;
+};
+
+// 売上・粗利（GET /api/reports/sales）
+export type ApiSalesReport = {
+  month: string;
+  items: {
+    product_id: number;
+    product_code: string;
+    product_name: string;
+    quantity: number;
+    sales: number | null;
+    cost: number | null;
+    gross_profit: number | null;
+  }[];
+  total: { sales: number; cost: number; gross_profit: number };
+  missing_sale_price_count: number;
+  missing_cost_price_count: number;
 };

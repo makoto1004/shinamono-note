@@ -13,9 +13,13 @@ export type Product = {
   reorderPoint: number;
   supplier: string;
   costPrice: number | null;
+  // 売値（税込）。2026-11-28 追加
+  salePrice: number | null;
   active: boolean;
   // 発注済みの印（R9）。'2026-11-18' の形（この端末の日付）。印がなければ null
   orderedAt: string | null;
+  // 発注を取り消した日（R9。2026-11-28 追加）。'2026-11-28' の形
+  orderCanceledAt: string | null;
 };
 
 export type MovementKind = 'initial' | 'in' | 'out';
@@ -29,8 +33,14 @@ export type Movement = {
   note: string;
   // '2026-11-12T17:10' の形（この端末の日時）
   createdAt: string;
-  // 訂正の記録なら、訂正のもとの記録の id（R7）
+  // 取り消しの記録なら、取り消したもとの記録の id（R7。履歴に「訂正の取り消し」）
   correctsId: number | null;
+  // 訂正後の記録なら、もとの記録の id（2026-11-28。履歴に「訂正後」）
+  replacesId: number | null;
+  // 取り消された記録か（履歴に「訂正済み」）
+  isCorrected: boolean;
+  // 商品が今も販売中か
+  productActive: boolean;
 };
 
 export type ProductInput = {
@@ -40,10 +50,15 @@ export type ProductInput = {
   reorderPoint: string;
   supplier: string;
   costPrice: string;
+  salePrice: string;
 };
 
 // form は、項目に結びつかないエラー（サーバーにつながらないなど）
-export type FieldErrors = Partial<Record<keyof ProductInput | 'quantity' | 'productId' | 'form', string>>;
+export type FieldErrors = Partial<Record<keyof ProductInput | 'quantity' | 'productId' | 'kind' | 'form', string>>;
+
+// 訂正（S8）の入力
+export type CorrectInput = { cancelOnly: boolean; productId: number; kind: 'in' | 'out'; quantityText: string; note: string };
+type CorrectResult = { ok: true } | { ok: false; errors: FieldErrors };
 
 type Result = { ok: true; id: number } | { ok: false; errors: FieldErrors };
 // 入出荷の結果。入荷で発注済みの印を外したら unmarked が true（R9）
@@ -85,8 +100,10 @@ function toProduct(p: ApiProduct): Product {
     reorderPoint: p.reorder_point,
     supplier: p.supplier ?? '',
     costPrice: p.cost_price,
+    salePrice: p.sale_price,
     active: p.status === 'active',
     orderedAt: p.ordered_at ? localDateTime(p.ordered_at).slice(0, 10) : null,
+    orderCanceledAt: p.order_canceled_at ? localDateTime(p.order_canceled_at).slice(0, 10) : null,
   };
 }
 
@@ -100,6 +117,9 @@ function toMovement(m: ApiMovement): Movement {
     note: m.note ?? '',
     createdAt: localDateTime(m.created_at),
     correctsId: m.corrects_id,
+    replacesId: m.replaces_id,
+    isCorrected: m.is_corrected,
+    productActive: m.product_status === 'active',
   };
 }
 
@@ -111,8 +131,10 @@ const FIELD_NAME: Record<string, keyof FieldErrors> = {
   reorder_point: 'reorderPoint',
   supplier: 'supplier',
   cost_price: 'costPrice',
+  sale_price: 'salePrice',
   quantity: 'quantity',
   product_id: 'productId',
+  kind: 'kind',
 };
 
 function toFieldErrors(error: ApiError): FieldErrors {
@@ -136,10 +158,11 @@ function validateProduct(input: ProductInput, products: Product[], selfId: numbe
   if (checkStock && parseCount(input.stock) === null) errors.stock = '在庫数は 0 以上の整数で入れてください';
   if (parseCount(input.reorderPoint) === null) errors.reorderPoint = '発注点は 0 以上の整数で入れてください';
   if (input.costPrice.trim() && parseCount(input.costPrice) === null) errors.costPrice = '仕入れ価格は 0 以上の整数（円）で入れてください';
+  if (input.salePrice.trim() && parseCount(input.salePrice) === null) errors.salePrice = '売値は 0 以上の整数（円）で入れてください';
   return errors;
 }
 
-// 商品の入力 → API に送る形（空の仕入れ先・仕入れ価格は null）
+// 商品の入力 → API に送る形（空の仕入れ先・仕入れ価格・売値は null）
 function productBody(input: ProductInput) {
   return {
     code: input.code.trim(),
@@ -147,6 +170,7 @@ function productBody(input: ProductInput) {
     reorder_point: parseCount(input.reorderPoint),
     supplier: input.supplier.trim() || null,
     cost_price: input.costPrice.trim() ? parseCount(input.costPrice) : null,
+    sale_price: input.salePrice.trim() ? parseCount(input.salePrice) : null,
   };
 }
 
@@ -166,20 +190,17 @@ type StoreValue = {
   discontinueProduct: (id: number) => Promise<string | null>;
   resumeProduct: (id: number) => Promise<string | null>;
   setOrdered: (id: number, on: boolean) => Promise<string | null>;
-  recordMovement: (productId: number, kind: 'in' | 'out', quantityText: string, note: string, correctsId?: number | null) => Promise<MoveResult>;
+  recordMovement: (productId: number, kind: 'in' | 'out', quantityText: string, note: string) => Promise<MoveResult>;
+  // 記録の訂正（S8・R7）。取り消し＋訂正後を API が 1 つのトランザクションで足す
+  correctMovement: (originalId: number, input: CorrectInput) => Promise<CorrectResult>;
   validateBulkOut: (rows: BulkRow[]) => BulkCheck;
   recordBulkOut: (rows: BulkRow[], note: string) => Promise<BulkResult>;
 };
 
-// 訂正できる記録か（R7）：登録の記録・訂正の記録・すでに訂正された記録・販売終了の商品の記録は不可
-export function canCorrect(m: Movement, movements: Movement[], products: Product[]): boolean {
-  if (m.kind === 'initial' || m.correctsId !== null) return false;
-  if (isCorrected(m, movements)) return false;
-  return products.find((p) => p.id === m.productId)?.active ?? false;
-}
-
-export function isCorrected(m: Movement, movements: Movement[]): boolean {
-  return movements.some((x) => x.correctsId === m.id);
+// 訂正できる記録か（R7、2026-11-28 変更）：入荷・出荷で、取り消しの記録ではなく、まだ取り消されていないもの。
+// 販売終了の商品の記録も、取り消しはできるので訂正できる
+export function canCorrect(m: Movement): boolean {
+  return m.kind !== 'initial' && m.correctsId === null && !m.isCorrected;
 }
 
 const StoreContext = createContext<StoreValue | null>(null);
@@ -257,7 +278,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       await reload();
       return r.ok ? null : r.error.message;
     },
-    async recordMovement(productId, kind, quantityText, note, correctsId = null) {
+    async recordMovement(productId, kind, quantityText, note) {
       const product = products.find((p) => p.id === productId && p.active);
       if (!product) return { ok: false, errors: { productId: '商品を選んでください' } };
       const quantity = parseCount(quantityText);
@@ -270,21 +291,36 @@ export function StoreProvider({ children }: { children: ReactNode }) {
         kind,
         quantity,
         note: note.trim() || null,
-        corrects_id: correctsId,
       });
       if (!r.ok) {
-        // 訂正できない記録は、数の欄の下に出す（試作品と同じ）
-        if (r.error.code === 'INVALID_CORRECTION') return { ok: false, errors: { quantity: 'この記録は訂正できません' } };
         if (r.error.code === 'PRODUCT_ENDED' || r.error.code === 'NOT_FOUND') return { ok: false, errors: { productId: r.error.message } };
         const errors = toFieldErrors(r.error);
         if (r.error.code === 'INSUFFICIENT_STOCK') errors.quantity = r.error.message;
         await reload(); // ほかの端末で在庫が変わっていたときのため
         return { ok: false, errors };
       }
-      // 入荷すると発注済みの印が外れる（R9）。訂正の入荷では外れない
+      // 入荷すると発注済みの印が外れる（R9）
       const unmarked = product.orderedAt !== null && r.data.product.ordered_at === null;
       await reload();
       return { ok: true, id: productId, unmarked };
+    },
+    async correctMovement(originalId, input) {
+      let body: Record<string, unknown> = { cancel_only: true };
+      if (!input.cancelOnly) {
+        const quantity = parseCount(input.quantityText);
+        if (quantity === null || quantity < 1) return { ok: false, errors: { quantity: '数は 1 以上の整数で入れてください（R6）' } };
+        body = { cancel_only: false, product_id: input.productId, kind: input.kind, quantity };
+      }
+      body.note = input.note.trim() || null;
+      const r = await api('POST', `/api/stock-movements/${originalId}/correct`, body);
+      await reload(); // 失敗しても、ほかの端末で変わった在庫を見せるため
+      if (!r.ok) {
+        const errors = toFieldErrors(r.error);
+        // 理由の文（在庫が足りない・直す所がないなど）は、画面の上にそのまま出す
+        if (['INSUFFICIENT_STOCK', 'NO_CHANGE', 'NOT_CORRECTABLE', 'PRODUCT_ENDED'].includes(r.error.code)) errors.form = r.error.message;
+        return { ok: false, errors };
+      }
+      return { ok: true };
     },
     validateBulkOut(rows) {
       return checkBulk(rows, products);
@@ -318,14 +354,16 @@ export function useStore(): StoreValue {
   return v;
 }
 
-// まとめて出荷の入力チェック。空の欄は記録しない
+// まとめて出荷の入力チェック。rows は「出荷するリスト」に追加した商品（2026-11-28 から）
 function checkBulk(rows: BulkRow[], products: Product[]): BulkCheck {
   const rowErrors: Record<number, string> = {};
   const lines: BulkLine[] = [];
   for (const row of rows) {
-    if (!row.quantityText.trim()) continue;
     const product = products.find((p) => p.id === row.productId && p.active);
-    if (!product) continue;
+    if (!product) {
+      rowErrors[row.productId] = 'この商品は記録できません（販売終了か、見つかりません）。削除してください';
+      continue;
+    }
     const quantity = parseCount(row.quantityText);
     if (quantity === null || quantity < 1) {
       rowErrors[row.productId] = '数は 1 以上の整数で入れてください（R6）';
@@ -339,7 +377,7 @@ function checkBulk(rows: BulkRow[], products: Product[]): BulkCheck {
     lines.push({ product, quantity, after });
   }
   if (Object.keys(rowErrors).length) return { ok: false, rowErrors };
-  if (!lines.length) return { ok: false, rowErrors, message: '数を入れた商品がありません' };
+  if (!lines.length) return { ok: false, rowErrors, message: '出荷する商品を追加してください' };
   return { ok: true, lines };
 }
 
@@ -371,6 +409,7 @@ export function productToInput(p: Product): ProductInput {
     reorderPoint: String(p.reorderPoint),
     supplier: p.supplier,
     costPrice: p.costPrice === null ? '' : String(p.costPrice),
+    salePrice: p.salePrice === null ? '' : String(p.salePrice),
   };
 }
 

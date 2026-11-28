@@ -299,3 +299,92 @@ h2, .day-head { font-family: var(--font-heading); }
   .app-header .logo-name { font-size: 0.9rem; }
   .app-header-inner > .link-button { font-size: 0.8rem; padding: 4px; }
 }
+
+/* ===== 2026-11-28 講師の指摘への対応（トップページ・まとめて出荷のリスト・訂正・売上と粗利） ===== */
+/* S0 トップページ：ヘッダー（ロゴ・［ログイン］）と、ひとふでノートと同じ表紙（日よけ＋つり看板） */
+.top { min-height: 100svh; }
+.top-header { background: var(--surface); border-bottom: 1px solid var(--line); position: sticky; top: 0; z-index: 10; }
+.top-header-inner { max-width: 960px; margin: 0 auto; padding: 8px 16px; display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.top-login { flex: none; }
+.top-main { max-width: 560px; margin: 0 auto; padding: 0 16px 32px; }
+.cover { margin: 0 -16px 20px; text-align: center; }
+.cover-awning { display: block; width: 100%; height: auto; }
+.cover-sign { position: relative; margin: -1px 8% 0; padding: 18px 14px 20px; background: #fffdf9; border: 2px solid #47341e; border-radius: 12px; }
+.cover-sign::before { content: ""; position: absolute; inset: 5px; border: 1px solid #47341e; border-radius: 7px; opacity: 0.55; pointer-events: none; }
+.cover .login-reading { display: block; margin: 0; font-size: 0.85rem; letter-spacing: 0.5em; text-indent: 0.5em; }
+.login-logo { margin: 2px 0 0; font-family: var(--font-heading); font-size: clamp(1.6rem, 8.6vw, 2.4rem); line-height: 1.3; font-weight: 700; color: #47341e; word-break: keep-all; }
+.login-logo::after { content: ""; display: block; height: 7px; margin: 10px 8% 8px; background: radial-gradient(circle, var(--accent) 3px, transparent 3.5px), linear-gradient(to right, var(--accent) 45%, transparent 45% 55%, var(--accent) 55%) center / 100% 1px no-repeat; }
+.login-subtitle { margin: 0 0 14px; font-weight: 700; }
+.cover .login-catch { margin: 0 0 12px; padding: 9px 0; font-size: clamp(0.95rem, 4.6vw, 1.2rem); line-height: 1.5; border-top: 2px dotted var(--accent); border-bottom: 2px dotted var(--accent); }
+.login-lead { margin: 0; line-height: 1.7; word-break: auto-phrase; text-wrap: balance; }
+.top .login-heading { padding-left: 10px; border-left: 4px solid var(--accent); }
+.top .feature-card { border: 1px solid var(--line); background: #fff; box-shadow: 0 1px 4px rgba(80, 50, 20, 0.06); }
+
+/* 中の画面の見出しとカード（ひとふでノートにそろえる） */
+.app-main > section > h1, .app-main > h1 { padding-left: 10px; border-left: 4px solid var(--accent); }
+
+/* S4 発注の取り消し */
+.order-canceled { color: var(--muted); font-size: 0.85rem; }
+/* S5 履歴に残ることの説明・お知らせのリンク */
+.keep-note { font-size: 0.9rem; color: var(--muted); }
+.flash-link { color: inherit; text-decoration: underline; white-space: nowrap; }
+
+/* S7 まとめて出荷：探した候補と出荷するリスト */
+.bulk-candidates { list-style: none; margin: 0 0 16px; padding: 0; border: 1px solid var(--line); border-radius: 12px; background: #fff; }
+.bulk-candidate { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 8px 14px; border-top: 1px solid var(--line); }
+.bulk-candidate:first-child { border-top: none; }
+.bulk-candidates > .hint { padding: 10px 14px; }
+.bulk-list-title { font-size: 1rem; margin: 8px 0; }
+.bulk-list .bulk-row { grid-template-columns: 1fr auto auto; }
+.stepper.small { grid-template-columns: 44px 64px 44px; gap: 4px; }
+.stepper.small button { min-height: 44px; font-size: 1.2rem; }
+.stepper.small input { min-height: 44px; font-size: 1.1rem; padding: 0 4px; }
+@media (max-width: 480px) {
+  .bulk-list .bulk-row { grid-template-columns: 1fr auto; }
+  .bulk-list .bulk-name { grid-column: 1 / -1; }
+}
+
+/* S8 記録の訂正 */
+.check-row { display: flex; align-items: center; gap: 10px; min-height: 44px; cursor: pointer; font-weight: 700; }
+.check-row input { width: 22px; height: 22px; margin: 0; }
+fieldset:disabled { opacity: 0.5; }
+.correct-original, .correct-preview { background: #fff; border: 1px solid var(--line); border-radius: 12px; padding: 12px 14px; margin-bottom: 16px; }
+.correct-preview ul { margin: 0; padding-left: 1.2em; }
+.correct-preview li.bad { color: var(--danger); font-weight: 700; }
+
+/* S9 売上・粗利 */
+.month-nav { display: flex; align-items: center; gap: 12px; margin-bottom: 12px; }
+.month-label { font-weight: 700; font-size: 1.1rem; min-width: 7em; text-align: center; }
+.sales-total { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin: 0 0 16px; }
+.sales-total div { background: #fff; border: 1px solid var(--line); border-radius: 12px; padding: 10px 12px; }
+.sales-total dt { font-size: 0.85rem; color: var(--muted); }
+.sales-total dd { margin: 0; font-size: 1.2rem; font-weight: 700; font-variant-numeric: tabular-nums; }
+.sales-total small { font-size: 0.8rem; font-weight: 400; color: var(--muted); }
+.sales-table { width: 100%; border-collapse: collapse; background: #fff; border: 1px solid var(--line); border-radius: 12px; overflow: hidden; margin-bottom: 12px; }
+.sales-table th, .sales-table td { padding: 8px 12px; border-top: 1px solid var(--line); text-align: right; font-variant-numeric: tabular-nums; }
+.sales-table thead th { border-top: none; font-size: 0.85rem; color: var(--muted); }
+.sales-table th[scope="row"], .sales-table thead th:first-child { text-align: left; }
+.sales-table th[scope="row"] .name { display: block; }
+.sales-table th[scope="row"] .code { display: block; font-size: 0.8rem; font-weight: 400; color: var(--muted); }
+@media (max-width: 600px) {
+  .sales-total { grid-template-columns: 1fr; }
+  /* スマホでは 1 商品 1 枚のカードにする */
+  .sales-table, .sales-table tbody, .sales-table tr, .sales-table th, .sales-table td { display: block; }
+  .sales-table { border: none; background: transparent; }
+  .sales-table thead { display: none; }
+  .sales-table tr { background: #fff; border: 1px solid var(--line); border-radius: 12px; margin-bottom: 8px; padding: 8px 12px; }
+  .sales-table th, .sales-table td { border: none; padding: 2px 0; }
+  .sales-table td { display: flex; justify-content: space-between; }
+  .sales-table td::before { content: attr(data-label); color: var(--muted); font-size: 0.85rem; }
+}
+/* トップのヘッダー：幅が狭いときはロゴを縮め、［ログイン］が画面の外に出ないようにする */
+.top-header .app-name { flex: 1 1 auto; min-width: 0; }
+@media (max-width: 480px) {
+  .top-header-inner { padding: 6px 12px; gap: 8px; }
+  .top-header .logo-mise { font-size: 1.25rem; }
+  .top-header .logo-amp { font-size: 1.1rem; }
+  .top-header .logo-name { font-size: 0.9rem; letter-spacing: 0; }
+  .top-header .logo-mark { display: none; }
+}
+/* 看板の文は言葉の区切りで折り返す（「ノ／ート」のように切れないように） */
+.cover .login-subtitle, .cover .login-catch { word-break: auto-phrase; text-wrap: balance; }

@@ -3,13 +3,16 @@ import { Link, useNavigate, useParams } from 'react-router-dom';
 import ProductForm from '../components/ProductForm';
 import { productToInput, useStore } from '../store';
 
+// '2026-11-08' → '11/8'
+const shortDate = (d: string) => d.slice(5).replace('-', '/').replace(/^0/, '').replace('/0', '/');
+
 export default function ProductEditPage() {
   const { id } = useParams();
   const { products, updateProduct, discontinueProduct, resumeProduct, setOrdered } = useStore();
   const navigate = useNavigate();
   const product = products.find((p) => p.id === Number(id));
 
-  // 発注済みの印を付ける・外す。できなかったら理由を出す
+  // 発注済みにする・発注を取り消す。できなかったら理由を出す
   async function changeOrdered(productId: number, on: boolean) {
     const err = await setOrdered(productId, on);
     if (err) window.alert(err);
@@ -19,7 +22,7 @@ export default function ProductEditPage() {
     return (
       <section className="narrow">
         <h1>商品が見つかりません</h1>
-        <p><Link to="/">商品一覧に戻る</Link></p>
+        <p><Link to="/products">商品一覧に戻る</Link></p>
       </section>
     );
   }
@@ -39,17 +42,23 @@ export default function ProductEditPage() {
           <div className="order-row">
             {product.orderedAt ? (
               <>
-                <span>発注済み {product.orderedAt.slice(5).replace('-', '/').replace(/^0/, '')}</span>
+                <span>発注済み {shortDate(product.orderedAt)}</span>
+                {/* 発注を取り消したとき・仕入れ先が品切れのとき・押し間違えたときに使う（R9。2026-11-28 に「印を外す」から名前を変えた） */}
                 <button
                   type="button"
                   className="button small ghost"
-                  onClick={() => { if (window.confirm(`「${product.name}」の発注済みの印を外しますか？`)) void changeOrdered(product.id, false); }}
+                  onClick={() => { if (window.confirm(`「${product.name}」の発注を取り消しますか？\n入荷待ちから外れ、未発注に戻ります。`)) void changeOrdered(product.id, false); }}
                 >
-                  印を外す
+                  発注を取り消す
                 </button>
               </>
             ) : (
-              <button type="button" className="button small ghost" onClick={() => void changeOrdered(product.id, true)}>発注済みにする</button>
+              <>
+                <button type="button" className="button small ghost" onClick={() => void changeOrdered(product.id, true)}>発注済みにする</button>
+                {product.orderCanceledAt && (
+                  <span className="order-canceled">{shortDate(product.orderCanceledAt)} に発注を取り消しました</span>
+                )}
+              </>
             )}
           </div>
         )}
@@ -62,7 +71,7 @@ export default function ProductEditPage() {
         onSubmit={async (input) => {
           const r = await updateProduct(product.id, input);
           if (!r.ok) return r.errors;
-          navigate('/', { state: { message: `「${input.name.trim()}」を保存しました` } });
+          navigate('/products', { state: { message: `「${input.name.trim()}」を保存しました` } });
           return null;
         }}
       />
@@ -78,7 +87,7 @@ export default function ProductEditPage() {
               onClick={async () => {
                 if (window.confirm(`「${product.name}」を販売終了にしますか？`)) {
                   const err = await discontinueProduct(product.id);
-                  navigate('/', { state: { message: err ?? `「${product.name}」を販売終了にしました` } });
+                  navigate('/products', { state: { message: err ?? `「${product.name}」を販売終了にしました` } });
                 }
               }}
             >
@@ -94,7 +103,7 @@ export default function ProductEditPage() {
               className="button"
               onClick={async () => {
                 const err = await resumeProduct(product.id);
-                navigate('/', { state: { message: err ?? `「${product.name}」の販売を再開しました` } });
+                navigate('/products', { state: { message: err ?? `「${product.name}」の販売を再開しました` } });
               }}
             >
               販売を再開する

@@ -1,6 +1,7 @@
-// 在庫の履歴（F5）。新しい順に、日付ごとにまとめて表示する。間違えた記録は［訂正］から反対の記録を足す（R7）
+// 在庫の履歴（F5）。新しい順に、日付ごとにまとめて表示する。
+// 間違えた記録は［訂正］から S8 記録の訂正を開く（R7。2026-11-28 変更）
 import { Link, useSearchParams } from 'react-router-dom';
-import { canCorrect, isCorrected, KIND_LABEL, MOVEMENT_LIMIT, useStore, type Movement } from '../store';
+import { canCorrect, KIND_LABEL, MOVEMENT_LIMIT, useStore, type Movement } from '../store';
 import { EmptyState } from '../components/Illust';
 
 const WEEK = ['日', '月', '火', '水', '木', '金', '土'];
@@ -66,7 +67,7 @@ export default function HistoryPage() {
                 <span className="day-sum">
                   {inSum > 0 && <span className="sum-in">入荷 ＋{inSum}</span>}
                   {outSum > 0 && <span className="sum-out">出荷 −{outSum}</span>}
-                  {day.items.some((m) => m.correctsId !== null) && <span className="sum-note">（訂正を含む）</span>}
+                  {day.items.some((m) => m.correctsId !== null || m.replacesId !== null) && <span className="sum-note">（訂正を含む）</span>}
                 </span>
               </h2>
               <ul className="history">
@@ -77,10 +78,11 @@ export default function HistoryPage() {
                     <span className="what">{nameOf(m.productId)}</span>
                     <span className="qty">{m.kind === 'out' ? '−' : '＋'}{m.quantity} 個</span>
                     <span className="after">→ 在庫 {m.stockAfter} 個</span>
-                    {m.correctsId !== null && <span className="badge fix">訂正の記録</span>}
-                    {isCorrected(m, movements) && <span className="badge fixed">訂正済み</span>}
-                    {canCorrect(m, movements, products) && (
-                      <Link to={`/moves/new?corrects=${m.id}`} className="button small ghost fix-button">訂正</Link>
+                    {m.correctsId !== null && <span className="badge fix">訂正の取り消し</span>}
+                    {m.replacesId !== null && <span className="badge fix">訂正後</span>}
+                    {m.isCorrected && <span className="badge fixed">訂正済み</span>}
+                    {canCorrect(m) && (
+                      <Link to={`/history/${m.id}/correct`} className="button small ghost fix-button">訂正</Link>
                     )}
                     {m.note && <span className="note">{m.note}</span>}
                   </li>

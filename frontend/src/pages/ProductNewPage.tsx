@@ -3,7 +3,7 @@ import { useNavigate } from 'react-router-dom';
 import ProductForm from '../components/ProductForm';
 import { useStore } from '../store';
 
-const EMPTY = { code: '', name: '', stock: '0', reorderPoint: '0', supplier: '', costPrice: '' };
+const EMPTY = { code: '', name: '', stock: '0', reorderPoint: '0', supplier: '', costPrice: '', salePrice: '' };
 
 export default function ProductNewPage() {
   const { addProduct } = useStore();
@@ -19,7 +19,7 @@ export default function ProductNewPage() {
         onSubmit={async (input) => {
           const r = await addProduct(input);
           if (!r.ok) return r.errors;
-          navigate('/', { state: { message: `「${input.name.trim()}」を登録しました` } });
+          navigate('/products', { state: { message: `「${input.name.trim()}」を登録しました` } });
           return null;
         }}
       />

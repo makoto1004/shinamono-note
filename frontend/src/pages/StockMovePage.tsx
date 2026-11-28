@@ -1,43 +1,31 @@
 // 入荷・出荷の記録（F4）。在庫より多くは出荷できない（R1）。数は 1 以上（R6）
-// 記録したあとも画面に残り、続けて記録できる（R10）。訂正から開いたときは反対の記録を入れておく（R7）
+// 記録したあとも画面に残り、続けて記録できる（R10）。記録は必ず履歴に残る（R3）
+// 2026-11-28：訂正は S8 記録の訂正で行うので、ここの訂正の形はなくした（講師の指摘 3・5）
 import { useRef, useState, type FormEvent } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
-import { canCorrect, KIND_LABEL, parseCount, useStore, type FieldErrors } from '../store';
+import { KIND_LABEL, parseCount, useStore, type FieldErrors } from '../store';
 import { cheer, Flash } from '../components/Illust';
 
-// '2026-11-12T17:10' → '11/12 17:10'
-function shortDateTime(s: string): string {
-  const [d, t] = s.split('T');
-  const [, m, day] = d.split('-');
-  return `${Number(m)}/${Number(day)} ${t}`;
-}
-
-// URL の ?product= や ?corrects= が変わったら、入力を作り直す
+// URL の ?product= が変わったら、入力を作り直す
 export default function StockMovePage() {
   const [params] = useSearchParams();
   return <StockMoveForm key={params.toString()} params={params} />;
 }
 
 function StockMoveForm({ params }: { params: URLSearchParams }) {
-  const { products, movements, recordMovement } = useStore();
+  const { products, recordMovement } = useStore();
   const active = products.filter((p) => p.active);
-
-  // 訂正から開いたとき（?corrects=記録の id）
-  // 訂正済み・販売終了などで訂正できない記録なら、訂正の形では開かない（ブラウザの「戻る」で開いたときなど）
-  const correctsParam = params.get('corrects');
-  const original = movements.find((m) => m.id === Number(correctsParam));
-  const correcting = original && canCorrect(original, movements, products) ? original : undefined;
-  const cannotCorrect = correctsParam !== null && !correcting;
   // 二度押しで、空の商品のまま送られないようにする（業務ルール 6 章）
   const submitting = useRef(false);
 
-  const [productId, setProductId] = useState(correcting ? String(correcting.productId) : (params.get('product') ?? ''));
-  const [kind, setKind] = useState<'in' | 'out'>(correcting ? (correcting.kind === 'in' ? 'out' : 'in') : 'in');
-  const [quantity, setQuantity] = useState(correcting ? String(correcting.quantity) : '1');
-  const [note, setNote] = useState(correcting ? `訂正：${shortDateTime(correcting.createdAt)} の記録` : '');
-  const [correctsId, setCorrectsId] = useState<number | null>(correcting ? correcting.id : null);
+  const [productId, setProductId] = useState(params.get('product') ?? '');
+  const [kind, setKind] = useState<'in' | 'out'>('in');
+  const [quantity, setQuantity] = useState('1');
+  const [note, setNote] = useState('');
   const [errors, setErrors] = useState<FieldErrors>({});
   const [message, setMessage] = useState('');
+  // 最後に記録した商品（お知らせの［履歴を見る］で、その商品の履歴を開く）
+  const [lastProductId, setLastProductId] = useState<number | null>(null);
   const [saving, setSaving] = useState(false);
 
   const product = active.find((p) => p.id === Number(productId));
@@ -57,7 +45,7 @@ function StockMoveForm({ params }: { params: URLSearchParams }) {
     if (submitting.current) return;
     submitting.current = true;
     setSaving(true);
-    const r = await recordMovement(Number(productId), kind, quantity, note, correctsId);
+    const r = await recordMovement(Number(productId), kind, quantity, note);
     submitting.current = false;
     setSaving(false);
     if (!r.ok) {
@@ -66,28 +54,29 @@ function StockMoveForm({ params }: { params: URLSearchParams }) {
       return;
     }
     const text = `「${product?.name}」を${KIND_LABEL[kind]}しました（${q} 個）。`;
-    setMessage((r.unmarked ? `${text}発注済みの印を外しました。` : text) + (correctsId === null ? cheer(kind) : ''));
+    setMessage((r.unmarked ? `${text}発注済みの印を外しました。` : text) + cheer(kind));
+    setLastProductId(r.id);
     setErrors({});
     // 続けて記録できるように、商品と数だけ空に戻す。種類とメモは残す（R10）
     setProductId('');
     setQuantity('1');
-    if (correctsId !== null) {
-      setCorrectsId(null);
-      setNote('');
-    }
   }
 
   return (
     <section className="narrow">
       <h1>入荷・出荷を記録</h1>
-      {message && <Flash>{message}</Flash>}
-      {cannotCorrect && (
-        <p className="notice" role="note">
-          この記録は訂正済みか、訂正できない記録です。<Link to="/history">履歴で確かめる</Link>
-        </p>
-      )}
-      {correctsId !== null && (
-        <p className="notice" role="note">訂正の記録です。数を確かめてから記録してください。</p>
+      {/* 講師の指摘 3（2026-11-28）：在庫は記録でしか変わらず、記録は必ず履歴に残ることを伝える */}
+      <p className="lead keep-note">記録は履歴に残ります。在庫の数を直接書き換えることはできません。</p>
+      {message && (
+        <Flash>
+          {message}
+          {lastProductId !== null && (
+            <>
+              {' '}
+              <Link to={`/history?product=${lastProductId}`} className="flash-link">履歴を見る</Link>
+            </>
+          )}
+        </Flash>
       )}
       <form className="form" onSubmit={handleSubmit} noValidate>
         {Object.keys(errors).length > 0 && (
@@ -96,7 +85,7 @@ function StockMoveForm({ params }: { params: URLSearchParams }) {
 
         <div className={`field ${errors.productId ? 'has-error' : ''}`}>
           <label htmlFor="product">商品<span className="req">必須</span></label>
-          <select id="product" aria-describedby={errors.productId ? 'product-error' : undefined} value={productId} onChange={(e) => setProductId(e.target.value)} disabled={correctsId !== null}>
+          <select id="product" aria-describedby={errors.productId ? 'product-error' : undefined} value={productId} onChange={(e) => setProductId(e.target.value)}>
             <option value="">選んでください</option>
             {active.map((p) => (
               <option key={p.id} value={p.id}>{p.code}　{p.name}（在庫 {p.stock}）</option>
@@ -108,10 +97,10 @@ function StockMoveForm({ params }: { params: URLSearchParams }) {
         <fieldset className="field">
           <legend>種類<span className="req">必須</span></legend>
           <div className="segmented">
-            <button type="button" aria-pressed={kind === 'in'} className={kind === 'in' ? 'on' : ''} onClick={() => setKind('in')} disabled={correctsId !== null}>
+            <button type="button" aria-pressed={kind === 'in'} className={kind === 'in' ? 'on' : ''} onClick={() => setKind('in')}>
               入荷（増やす）
             </button>
-            <button type="button" aria-pressed={kind === 'out'} className={kind === 'out' ? 'on out' : ''} onClick={() => setKind('out')} disabled={correctsId !== null}>
+            <button type="button" aria-pressed={kind === 'out'} className={kind === 'out' ? 'on out' : ''} onClick={() => setKind('out')}>
               出荷（減らす）
             </button>
           </div>

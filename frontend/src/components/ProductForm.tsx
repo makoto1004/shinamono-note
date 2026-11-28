@@ -59,6 +59,7 @@ export default function ProductForm({ initial, showStock, submitLabel, onSubmit 
       {field('reorderPoint', '発注点', { required: true, inputMode: 'numeric', hint: 'この数以下になったら「残り少ない」と表示します。目安：1 日に売れる数 × 届くまでの日数 ＋ 予備（例：2 × 3 ＋ 4 ＝ 10）' })}
       {field('supplier', '仕入れ先')}
       {field('costPrice', '仕入れ価格（円・1個あたり）', { inputMode: 'numeric' })}
+      {field('salePrice', '売値（円・1個あたり・税込）', { inputMode: 'numeric', hint: '売上・粗利の画面で使います' })}
       <div className="form-actions">
         <button type="submit" className="button primary" disabled={saving}>{saving ? '保存しています…' : submitLabel}</button>
       </div>

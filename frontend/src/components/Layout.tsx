@@ -10,8 +10,8 @@ export default function Layout() {
   const navigate = useNavigate();
   const message = (location.state as { message?: string } | null)?.message;
 
-  // ログインしていなければログイン画面へ
-  if (!loggedIn) return <Navigate to="/login" replace />;
+  // ログインしていなければトップページへ（2026-11-28）
+  if (!loggedIn) return <Navigate to="/" replace />;
 
   return (
     <div className="app">
@@ -19,16 +19,17 @@ export default function Layout() {
         <div className="app-header-inner">
           <span className="app-name"><Logo /></span>
           <nav className="app-nav" aria-label="メニュー">
-            <NavLink to="/" end>商品一覧</NavLink>
+            <NavLink to="/products" end>商品一覧</NavLink>
             <NavLink to="/moves/new">入出荷</NavLink>
             <NavLink to="/moves/bulk">まとめて出荷</NavLink>
             <NavLink to="/history">履歴</NavLink>
+            <NavLink to="/sales">売上・粗利</NavLink>
           </nav>
           {/* 店舗 IT 管理アプリへのリンク（ログインは Cognito で共通）。試作品では行き先がまだないので押せない */}
           <a className="link-button" aria-disabled="true" title="試作品では移れません" onClick={(e) => e.preventDefault()} href="#">
             機器・障害へ
           </a>
-          <button type="button" className="link-button" onClick={() => { logout(); navigate('/login'); }}>
+          <button type="button" className="link-button" onClick={() => { logout(); navigate('/'); }}>
             ログアウト
           </button>
         </div>
