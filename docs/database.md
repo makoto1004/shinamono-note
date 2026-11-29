@@ -276,8 +276,8 @@ docker compose exec db psql -U sorosoro -d sorosoro -c '\d stock_movements'
 | 指摘 | 変えたこと | 守る決まり |
 |---|---|---|
 | 「印を外す」の目的 | products.order_canceled_at（発注を取り消した日時）を足した | 発注済みの印と同時に持たない（CHECK）。販売終了の商品は持たない（CHECK） |
-| 訂正のしかた | stock_movements.replaces_id（訂正後の記録が指す、もとの記録）を足した。取り消しは今の corrects_id | 1 つのもとの記録に取り消し 1 件・訂正後 1 件まで（一意の索引）。訂正後は、もとを取り消したあとにだけ足せる（トリガー）。取り消しの記録は訂正できない（トリガー）。訂正後は同じお店の中なら別の商品でもよい（外部キー (replaces_id, shop_id)）。取り消しと訂正後を 1 つの記録で兼ねない（CHECK） |
-| 売上・粗利 | 表は足さない。出荷の記録と products の売値・仕入れ価格から計算する | 集計用の索引 (shop_id, kind, occurred_at) |
+| 訂正のしかた | stock_movements.replaces_id（訂正後の記録が指す、もとの記録）を足した。取り消しは今の corrects_id | 1 つのもとの記録に取り消し 1 件・訂正後 1 件まで（一意の索引）。訂正後は、同じトランザクションでもとを取り消したときだけ足せる（終わりに確かめる制約トリガー）。取り消しの記録は訂正できない（トリガー）。訂正後は同じお店の中なら別の商品でもよい（外部キー (replaces_id, shop_id)）。取り消しと訂正後を 1 つの記録で兼ねない（CHECK） |
+| 売上・粗利 | 表は足さない。出荷の記録と products の売値・仕入れ価格から計算する。stock_movements.business_date（営業日）を足した | 集計用の索引 (shop_id, kind, occurred_at)。business_date は日付の型 |
 | 入出荷は必ず履歴に | 変えない（0001 から、記録の書き換え・削除をトリガーで止めている） | ― |
 
 ```
@@ -286,4 +286,5 @@ docker compose exec db psql -U sorosoro -d sorosoro -c '\d stock_movements'
 ```
 
 - 訂正後の記録は、ふつうの入荷・出荷と同じく、また訂正できる。
-- 売上・粗利の月（R11）は、取り消しは corrects_id の、訂正後は replaces_id の、もとの記録の起きた月で数える（API の SQL で行う）。
+- 売上・粗利の月（R11）は、訂正のつながり（corrects_id・replaces_id）を再帰でさかのぼった、いちばん最初の記録の営業日（business_date）、なければ起きた日（日本時間）で数える（API の SQL で行う。2026-11-29 変更）。
+- 2026-11-29（最後の点検のあと）：stock_movements.business_date（営業日）を足した。「訂正後は取り消しのあと」の確かめを、トランザクションの終わりに行う制約トリガー（DEFERRABLE INITIALLY DEFERRED）に変えた（在庫が途中でマイナスにならない順で入れられるように）。古い二重の訂正があるときは、0002 が分かりやすい理由で止まる。

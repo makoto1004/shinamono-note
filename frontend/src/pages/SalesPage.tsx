@@ -7,9 +7,9 @@ import { yen } from '../store';
 
 const pad = (n: number) => String(n).padStart(2, '0');
 
+// 今月（日本時間。API の月の区切りと同じ）
 function thisMonth(): string {
-  const d = new Date();
-  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}`;
+  return new Intl.DateTimeFormat('sv-SE', { timeZone: 'Asia/Tokyo', year: 'numeric', month: '2-digit' }).format(new Date()).slice(0, 7);
 }
 
 // '2026-11' に月を足す
@@ -87,7 +87,7 @@ export default function SalesPage() {
           )}
 
           <p className="hint">
-            ※ 今の売値・仕入れ価格で計算しています（売値を変えると、前の月の数字も変わります）。出荷はすべて販売として数えます。
+            ※ 今の売値・仕入れ価格で計算しています（売値を変えると、前の月の数字も変わります）。出荷はすべて販売として数えます。上の合計は、売値と仕入れ価格の両方がある商品だけで出しています。
             {report.missing_sale_price_count > 0 && ` 売値が未入力の商品が ${report.missing_sale_price_count} 件あります（合計に入っていません）。`}
             {report.missing_cost_price_count > 0 && ` 仕入れ価格が未入力の商品が ${report.missing_cost_price_count} 件あります（合計に入っていません）。`}
           </p>

@@ -48,20 +48,25 @@ function CorrectForm({ originalId }: { originalId: number }) {
   const q = parseCount(quantity);
   const reverseKind = original.kind === 'in' ? 'out' : 'in';
 
-  // 足す記録と在庫の変わり方（API と同じ順に計算する：取り消し → 訂正後）
-  const stocks = new Map(products.map((p) => [p.id, p.stock]));
+  // 足す記録と在庫の変わり方。API と同じく「取り消し → 訂正後」で途中の在庫がマイナスなら、
+  // 「訂正後 → 取り消し」の順にする（入荷の数を直すとき、少し売れたあとでも直せるように）
   const nameOf = (pid: number) => products.find((p) => p.id === pid)?.name ?? '（不明）';
-  const preview: { label: string; productId: number; kind: 'in' | 'out'; qty: number; before: number; after: number }[] = [];
-  const push = (label: string, pid: number, k: 'in' | 'out', n: number) => {
-    const before = stocks.get(pid) ?? 0;
-    const after = k === 'in' ? before + n : before - n;
-    stocks.set(pid, after);
-    preview.push({ label, productId: pid, kind: k, qty: n, before, after });
-  };
-  push('取り消し', original.productId, reverseKind, original.quantity);
+  type Step = { label: string; productId: number; kind: 'in' | 'out'; qty: number };
+  type Row = Step & { before: number; after: number };
+  const steps: Step[] = [{ label: '取り消し', productId: original.productId, kind: reverseKind, qty: original.quantity }];
   const replacementReady = !cancelOnly && productId !== '' && q !== null && q >= 1;
-  if (replacementReady) push('訂正後', Number(productId), kind, q);
-  const negative = preview.find((p) => p.after < 0);
+  if (replacementReady) steps.push({ label: '訂正後', productId: Number(productId), kind, qty: q });
+  const run = (order: Step[]): Row[] => {
+    const stocks = new Map(products.map((p) => [p.id, p.stock]));
+    return order.map((s) => {
+      const before = stocks.get(s.productId) ?? 0;
+      const after = s.kind === 'in' ? before + s.qty : before - s.qty;
+      stocks.set(s.productId, after);
+      return { ...s, before, after };
+    });
+  };
+  let preview = run(steps);
+  if (preview.some((p) => p.after < 0) && steps.length === 2) preview = run([steps[1], steps[0]]);  const negative = preview.find((p) => p.after < 0);
   const noChange = !cancelOnly && Number(productId) === original.productId && kind === original.kind && q === original.quantity;
 
   function step(delta: number) {

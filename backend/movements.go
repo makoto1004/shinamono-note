@@ -33,7 +33,9 @@ type movementJSON struct {
 	IsCorrected bool      `json:"is_corrected"`
 	CreatedBy   string    `json:"created_by"`
 	OccurredAt  time.Time `json:"occurred_at"`
-	CreatedAt   time.Time `json:"created_at"`
+	// 営業日（まとめて出荷で選んだ日。2026-11-29 追加）。なければ null
+	BusinessDate *string   `json:"business_date"`
+	CreatedAt    time.Time `json:"created_at"`
 }
 
 type movementList struct {
@@ -121,7 +123,7 @@ const movementSelect = `
 	SELECT m.id, m.product_id, p.code, p.name, p.status, m.kind, m.quantity, m.stock_after,
 	       m.note, m.corrects_id, m.replaces_id,
 	       EXISTS (SELECT 1 FROM stock_movements c WHERE c.corrects_id = m.id) AS is_corrected,
-	       m.created_by, m.occurred_at, m.created_at
+	       m.created_by, m.occurred_at, m.created_at, m.business_date::text
 	  FROM stock_movements m
 	  JOIN products p ON p.id = m.product_id AND p.shop_id = m.shop_id`
 
@@ -129,8 +131,9 @@ func scanMovement(s scanner) (movementJSON, error) {
 	var m movementJSON
 	var note sql.NullString
 	var corrects, replaces sql.NullInt64
+	var business sql.NullString
 	err := s.Scan(&m.ID, &m.ProductID, &m.ProductCode, &m.ProductName, &m.ProductStatus, &m.Kind, &m.Quantity,
-		&m.StockAfter, &note, &corrects, &replaces, &m.IsCorrected, &m.CreatedBy, &m.OccurredAt, &m.CreatedAt)
+		&m.StockAfter, &note, &corrects, &replaces, &m.IsCorrected, &m.CreatedBy, &m.OccurredAt, &m.CreatedAt, &business)
 	if err != nil {
 		return m, err
 	}
@@ -142,6 +145,9 @@ func scanMovement(s scanner) (movementJSON, error) {
 	}
 	if replaces.Valid {
 		m.ReplacesID = &replaces.Int64
+	}
+	if business.Valid {
+		m.BusinessDate = &business.String
 	}
 	return m, nil
 }

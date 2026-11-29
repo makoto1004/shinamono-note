@@ -9,8 +9,9 @@ import { cheer } from '../components/Illust';
 // 探したときに出す候補の数
 const MAX_CANDIDATES = 10;
 
-function todayInput(): string {
+function todayInput(offsetDays = 0): string {
   const d = new Date();
+  d.setDate(d.getDate() + offsetDays);
   const p = (n: number) => String(n).padStart(2, '0');
   return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`;
 }
@@ -89,7 +90,7 @@ export default function BulkOutPage() {
     if (saving.current) return;
     saving.current = true;
     setBusy(true);
-    const r = await recordBulkOut(list, note);
+    const r = await recordBulkOut(list, note, date);
     setBusy(false);
     if (!r.ok) {
       // 確かめたあとに在庫が変わったときなど
@@ -133,7 +134,8 @@ export default function BulkOutPage() {
       <div className="bulk-head">
         <div className="field">
           <label htmlFor="date">日付</label>
-          <input id="date" type="date" value={date} onChange={(e) => changeDate(e.target.value)} />
+          <input id="date" type="date" value={date} min={todayInput(-31)} max={todayInput()} onChange={(e) => changeDate(e.target.value)} aria-describedby="date-hint" />
+          <p className="hint" id="date-hint">売れた日。売上・粗利はこの日の月で数えます</p>
         </div>
         <div className="field">
           <label htmlFor="note">メモ<span className="opt">任意</span></label>

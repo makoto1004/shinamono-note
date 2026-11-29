@@ -136,6 +136,26 @@ try {
   await go(page, '/history?product=3');
   check('別の商品に「訂正後」の記録', (await page.locator('.badge.fix', { hasText: '訂正後' }).count()) === 1);
 
+  // 6b3. 入荷のあと少し売れても、入荷の数を直せる（点検の指摘 2）。TE-010 に入荷 10 → 出荷 3 → 入荷を 8 に直す
+  await go(page, '/moves/new?product=3');
+  await page.getByRole('button', { name: /入荷（増やす）/ }).click();
+  await page.locator('#quantity').fill('10');
+  await page.getByRole('button', { name: '記録する' }).click();
+  await page.locator('.flash').waitFor();
+  // 記録したあとは商品が空に戻る（続けて入れるため）ので、選び直す
+  await page.locator('#product').selectOption('3');
+  await page.getByRole('button', { name: /出荷（減らす）/ }).click();
+  await page.locator('#quantity').fill('3');
+  await page.getByRole('button', { name: '記録する' }).click();
+  await page.locator('.flash').waitFor();
+  await go(page, '/history?product=3');
+  await page.locator('.history-item.in', { hasText: '+10' }).or(page.locator('.history-item.in', { hasText: '＋10' })).first().getByRole('link', { name: '訂正' }).click();
+  await page.locator('#quantity').fill('8');
+  check('売れたあとでも入荷の訂正が押せる', !(await page.getByRole('button', { name: '訂正する' }).isDisabled()), await page.locator('.correct-preview').innerText());
+  await page.getByRole('button', { name: '訂正する' }).click();
+  await page.waitForURL(/\/history\?product=3/);
+  check('入荷の数を直せた', (await page.locator('.flash').innerText()).includes('訂正しました'));
+
   // 6c. 入荷待ちの商品の出荷を「取り消すだけ」で訂正しても、発注済みの印は外れない（R9）。GD-102 は在庫 7・発注点 7
   await go(page, '/products');
   await page.locator('.product', { hasText: 'GD-102' }).getByRole('button', { name: '発注済みにする' }).click();

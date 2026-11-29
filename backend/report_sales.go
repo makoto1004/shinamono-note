@@ -7,6 +7,7 @@ import (
 	"database/sql"
 	"net/http"
 	"regexp"
+	"time"
 )
 
 type salesItemJSON struct {
@@ -37,22 +38,34 @@ var monthPattern = regexp.MustCompile(`^[0-9]{4}-(0[1-9]|1[0-2])$`)
 
 // 販売数：ふつうの出荷と訂正後の出荷は足し、出荷を取り消した記録（入荷）は引く。
 // 入荷を取り消した記録（出荷）は販売ではないので数えない。
-// 月は、取り消し・訂正後なら もとの記録の起きた時刻、そのほかは自分の起きた時刻で決める（日本時間）
+// 月は、訂正のつながり（取り消し・訂正後 → もとの記録 → …）をいちばん最初の記録までさかのぼり、
+// その記録の営業日（まとめて出荷で選んだ日）か、なければ起きた日（日本時間）で決める（点検の指摘 1・3）
 const salesSQL = `
-	WITH moves AS (
+	WITH RECURSIVE chain AS (
+		SELECT id, id AS root_id
+		  FROM stock_movements
+		 WHERE shop_id = $1 AND corrects_id IS NULL AND replaces_id IS NULL
+		UNION ALL
+		SELECT c.id, chain.root_id
+		  FROM stock_movements c
+		  JOIN chain ON COALESCE(c.corrects_id, c.replaces_id) = chain.id
+		 WHERE c.shop_id = $1
+	), moves AS (
 		SELECT m.product_id,
 		       CASE WHEN m.kind = 'out' THEN m.quantity ELSE -m.quantity END AS qty,
-		       COALESCE(o.occurred_at, m.occurred_at) AS counted_at
+		       COALESCE(r.business_date, (r.occurred_at AT TIME ZONE 'Asia/Tokyo')::date) AS counted_on
 		  FROM stock_movements m
-		  LEFT JOIN stock_movements o ON o.id = COALESCE(m.corrects_id, m.replaces_id)
+		  JOIN chain ON chain.id = m.id
+		  JOIN stock_movements r ON r.id = chain.root_id
+		  LEFT JOIN stock_movements o ON o.id = m.corrects_id
 		 WHERE m.shop_id = $1
 		   AND ((m.kind = 'out' AND m.corrects_id IS NULL)
 		        OR (m.corrects_id IS NOT NULL AND o.kind = 'out'))
 	), sold AS (
 		SELECT product_id, sum(qty) AS qty
 		  FROM moves
-		 WHERE counted_at >= (($2 || '-01')::timestamp AT TIME ZONE 'Asia/Tokyo')
-		   AND counted_at <  ((($2 || '-01')::date + interval '1 month')::timestamp AT TIME ZONE 'Asia/Tokyo')
+		 WHERE counted_on >= ($2 || '-01')::date
+		   AND counted_on <  (($2 || '-01')::date + interval '1 month')::date
 		 GROUP BY product_id
 		HAVING sum(qty) > 0
 	)
@@ -66,7 +79,8 @@ const salesSQL = `
 // GET /api/reports/sales?month=YYYY-MM
 func (h *movementHandler) sales(w http.ResponseWriter, r *http.Request) {
 	month := r.URL.Query().Get("month")
-	if !monthPattern.MatchString(month) {
+	// 形と、年の範囲（2000〜2100 年）を確かめる（点検の指摘 5）
+	if t, err := time.Parse("2006-01", month); !monthPattern.MatchString(month) || err != nil || t.Year() < 2000 || t.Year() > 2100 {
 		writeValidation(w, map[string]string{"month": "月は 2026-11 の形で指定してください"})
 		return
 	}
@@ -87,20 +101,20 @@ func (h *movementHandler) sales(w http.ResponseWriter, r *http.Request) {
 		}
 		if sales.Valid {
 			it.Sales = &sales.Int64
-			rep.Total.Sales += sales.Int64
 		} else {
 			rep.MissingSalePrice++
 		}
 		if cost.Valid {
 			it.Cost = &cost.Int64
-			rep.Total.Cost += cost.Int64
 		} else {
 			rep.MissingCostPrice++
 		}
-		// 粗利は、売値と仕入れ価格の両方がある商品だけ
+		// 合計は、売値と仕入れ価格の両方がある商品だけでそろえる（売上 − 原価 ＝ 粗利。点検の指摘 4）
 		if sales.Valid && cost.Valid {
 			g := sales.Int64 - cost.Int64
 			it.GrossProfit = &g
+			rep.Total.Sales += sales.Int64
+			rep.Total.Cost += cost.Int64
 			rep.Total.GrossProfit += g
 		}
 		rep.Items = append(rep.Items, it)

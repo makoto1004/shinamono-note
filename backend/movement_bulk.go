@@ -9,6 +9,7 @@ import (
 	"net/http"
 	"sort"
 	"strconv"
+	"time"
 )
 
 const bulkMaxLines = 500
@@ -21,6 +22,8 @@ type bulkLine struct {
 type bulkCreate struct {
 	Note  *string    `json:"note"`
 	Lines []bulkLine `json:"lines"`
+	// 営業日（売れた日）。売上・粗利の月をこの日で決める（2026-11-29、点検の指摘 3）。空なら記録した日
+	BusinessDate *string `json:"business_date"`
 }
 
 // エラーの行は、商品の番号（文字）をキーにして理由を返す（画面がその行の下に出す）
@@ -28,6 +31,21 @@ func (in *bulkCreate) validate() map[string]string {
 	f := map[string]string{}
 	checkText(f, "note", in.Note, "メモ", 200, false)
 	in.Note = emptyToNil(in.Note)
+	in.BusinessDate = emptyToNil(in.BusinessDate)
+	if in.BusinessDate != nil {
+		// 今日（日本時間）から 31 日前まで。未来の日は入れられない
+		d, err := time.ParseInLocation("2006-01-02", *in.BusinessDate, jst)
+		y, mo, da := time.Now().In(jst).Date()
+		today := time.Date(y, mo, da, 0, 0, 0, 0, jst)
+		switch {
+		case err != nil:
+			f["business_date"] = "日付は 2026-11-29 の形で入れてください"
+		case d.After(today):
+			f["business_date"] = "未来の日付は入れられません"
+		case d.Before(today.AddDate(0, 0, -31)):
+			f["business_date"] = "31 日より前の日付は入れられません"
+		}
+	}
 	switch {
 	case len(in.Lines) == 0:
 		f["lines"] = "数を入れた商品がありません"
@@ -119,17 +137,17 @@ func (h *movementHandler) bulkOut(w http.ResponseWriter, r *http.Request) {
 		after := stocks[*l.ProductID].stock - *l.Quantity
 		m := movementJSON{
 			ProductID: *l.ProductID, Kind: "out", Quantity: *l.Quantity, StockAfter: after,
-			Note: in.Note, CreatedBy: h.cfg.DevUserSub, ProductStatus: "active",
+			Note: in.Note, CreatedBy: h.cfg.DevUserSub, ProductStatus: "active", BusinessDate: in.BusinessDate,
 		}
 		err := tx.QueryRowContext(ctx,
 			`UPDATE products SET stock = $1 WHERE id = $2 AND shop_id = $3 RETURNING code, name`,
 			after, m.ProductID, h.cfg.DevShopID).Scan(&m.ProductCode, &m.ProductName)
 		if err == nil {
 			err = tx.QueryRowContext(ctx, `
-				INSERT INTO stock_movements (shop_id, product_id, kind, quantity, stock_after, note, created_by)
-				VALUES ($1, $2, 'out', $3, $4, $5, $6)
+				INSERT INTO stock_movements (shop_id, product_id, kind, quantity, stock_after, note, business_date, created_by)
+				VALUES ($1, $2, 'out', $3, $4, $5, $6::date, $7)
 				RETURNING id, occurred_at, created_at`,
-				h.cfg.DevShopID, m.ProductID, m.Quantity, after, m.Note, m.CreatedBy).Scan(&m.ID, &m.OccurredAt, &m.CreatedAt)
+				h.cfg.DevShopID, m.ProductID, m.Quantity, after, m.Note, m.BusinessDate, m.CreatedBy).Scan(&m.ID, &m.OccurredAt, &m.CreatedAt)
 		}
 		if err != nil {
 			writeInternal(w, r, err)

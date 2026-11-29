@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"net/http"
 	"testing"
+	"time"
 )
 
 func stockOf(t *testing.T, id int64) int {
@@ -95,5 +96,24 @@ func TestBulkOut_入力のエラー(t *testing.T) {
 	}
 	if movementCount(t) != before || stockOf(t, a.ID) != 10 {
 		t.Errorf("エラーなのに記録されています")
+	}
+}
+
+// 点検の指摘 3：まとめて出荷の日付（営業日）を記録に残す。未来・31 日より前は受け付けない
+func TestBulkOut_営業日(t *testing.T) {
+	clearProducts(t)
+	p := createProduct(t, `{"code":"A","name":"豆","initial_stock":10,"reorder_point":1}`)
+	jst := time.FixedZone("JST", 9*3600)
+	yesterday := time.Now().In(jst).AddDate(0, 0, -1).Format("2006-01-02")
+	rec := doRequest(t, http.MethodPost, "/api/stock-movements/bulk", fmt.Sprintf(`{"business_date":"%s","lines":[{"product_id":%d,"quantity":2}]}`, yesterday, p.ID))
+	if rec.Code != http.StatusCreated {
+		t.Fatalf("記録できません：%d %s", rec.Code, rec.Body.String())
+	}
+	mustContain(t, rec.Body.String(), `"business_date":"`+yesterday+`"`)
+	for _, d := range []string{time.Now().In(jst).AddDate(0, 0, 1).Format("2006-01-02"), time.Now().In(jst).AddDate(0, 0, -32).Format("2006-01-02"), "2026/11/01"} {
+		rec := doRequest(t, http.MethodPost, "/api/stock-movements/bulk", fmt.Sprintf(`{"business_date":"%s","lines":[{"product_id":%d,"quantity":1}]}`, d, p.ID))
+		if rec.Code != http.StatusUnprocessableEntity {
+			t.Errorf("%s が 422 になりません：%d", d, rec.Code)
+		}
 	}
 }

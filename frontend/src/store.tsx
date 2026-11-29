@@ -194,7 +194,8 @@ type StoreValue = {
   // 記録の訂正（S8・R7）。取り消し＋訂正後を API が 1 つのトランザクションで足す
   correctMovement: (originalId: number, input: CorrectInput) => Promise<CorrectResult>;
   validateBulkOut: (rows: BulkRow[]) => BulkCheck;
-  recordBulkOut: (rows: BulkRow[], note: string) => Promise<BulkResult>;
+  // date は営業日（'2026-11-28'）。売上・粗利の月をこの日で決める（2026-11-29）
+  recordBulkOut: (rows: BulkRow[], note: string, date: string) => Promise<BulkResult>;
 };
 
 // 訂正できる記録か（R7、2026-11-28 変更）：入荷・出荷で、取り消しの記録ではなく、まだ取り消されていないもの。
@@ -326,11 +327,12 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       return checkBulk(rows, products);
     },
     // 全部か、1つも記録しない（S7）。最後の判定は API が 1 つのトランザクションで行う
-    async recordBulkOut(rows, note) {
+    async recordBulkOut(rows, note, date) {
       const c = checkBulk(rows, products);
       if (!c.ok) return c;
       const r = await api<{ count: number }>('POST', '/api/stock-movements/bulk', {
         note: note.trim() || null,
+        business_date: date || null,
         lines: c.lines.map((l) => ({ product_id: l.product.id, quantity: l.quantity })),
       });
       await reload();

@@ -4,7 +4,7 @@ package main
 // もとの記録は直さない・消さない。1 つのトランザクションで次を足す：
 //   1. 取り消しの記録：もとの商品に、もとと反対の種類・同じ数（corrects_id＝もとの記録）
 //   2. 訂正後の記録：正しい商品・種類・数（replaces_id＝もとの記録）。取り消すだけのときは作らない
-// どちらかで在庫がマイナスになるなら、どちらも記録しない（R1）。訂正の入荷では発注済みの印を外さない（R9）
+// 途中の在庫がマイナスにならない順で足す。最後の在庫がマイナスなら、どちらも記録しない（R1）。訂正の入荷では発注済みの印を外さない（R9）
 
 import (
 	"database/sql"
@@ -140,7 +140,9 @@ func (h *movementHandler) correct(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	// 足す記録を順に計算する（在庫がマイナスになるなら、何も記録しない）
+	// 足す記録を計算する。「取り消し → 訂正後」の順で途中の在庫がマイナスになるときは、
+	// 「訂正後 → 取り消し」の順を試す（入荷の数を直すとき、少し売れたあとでも直せるように。点検の指摘 2）。
+	// どちらの順でもマイナスになる（＝最後の在庫がマイナス）なら、何も記録しない（R1）
 	type plan struct {
 		productID int64
 		kind      string
@@ -149,54 +151,58 @@ func (h *movementHandler) correct(w http.ResponseWriter, r *http.Request) {
 		corrects  *int64
 		replaces  *int64
 	}
-	before := map[int64]int{}
-	for id, p := range products {
-		before[id] = p.stock
-	}
-	apply := func(productID int64, kind string, qty int) (int, bool) {
-		p := products[productID]
-		next := p.stock + qty
-		if kind == "out" {
-			next = p.stock - qty
-		}
-		if next < 0 {
-			return 0, false
-		}
-		p.stock = next
-		return next, true
-	}
-	insufficient := func(productID int64) {
-		writeError(w, http.StatusConflict, "INSUFFICIENT_STOCK",
-			fmt.Sprintf("%s の在庫が足りないため訂正できません。今の在庫は %d 個です", products[productID].name, before[productID]), nil)
-	}
-
 	reverseKind := "in"
 	if orig.kind == "in" {
 		reverseKind = "out"
 	}
-	plans := []plan{}
-	after, ok := apply(orig.productID, reverseKind, orig.quantity)
-	if !ok {
-		insufficient(orig.productID)
+	steps := []plan{{productID: orig.productID, kind: reverseKind, quantity: orig.quantity, corrects: &origID}}
+	if !cancelOnly {
+		steps = append(steps, plan{productID: *in.ProductID, kind: *in.Kind, quantity: *in.Quantity, replaces: &origID})
+	}
+	// 決めた順に在庫を計算する。マイナスになった商品を返す（なければ 0）
+	try := func(order []plan) ([]plan, map[int64]int, int64) {
+		stock := map[int64]int{}
+		for id, p := range products {
+			stock[id] = p.stock
+		}
+		out := make([]plan, 0, len(order))
+		for _, p := range order {
+			if p.kind == "out" {
+				stock[p.productID] -= p.quantity
+			} else {
+				stock[p.productID] += p.quantity
+			}
+			if stock[p.productID] < 0 {
+				return nil, nil, p.productID
+			}
+			p.after = stock[p.productID]
+			out = append(out, p)
+		}
+		return out, stock, 0
+	}
+	plans, finalStock, bad := try(steps)
+	if bad != 0 && len(steps) == 2 {
+		plans, finalStock, bad = try([]plan{steps[1], steps[0]})
+	}
+	if bad != 0 {
+		writeError(w, http.StatusConflict, "INSUFFICIENT_STOCK",
+			fmt.Sprintf("%s の在庫が足りないため訂正できません。今の在庫は %d 個です", products[bad].name, products[bad].stock), nil)
 		return
 	}
-	plans = append(plans, plan{productID: orig.productID, kind: reverseKind, quantity: orig.quantity, after: after, corrects: &origID})
-	if !cancelOnly {
-		after, ok := apply(*in.ProductID, *in.Kind, *in.Quantity)
-		if !ok {
-			insufficient(*in.ProductID)
-			return
-		}
-		plans = append(plans, plan{productID: *in.ProductID, kind: *in.Kind, quantity: *in.Quantity, after: after, replaces: &origID})
+	for id, s := range finalStock {
+		products[id].stock = s
 	}
-
 	// メモ：「訂正：11/12 17:10 の記録」＋入れたメモ
 	note := "訂正：" + orig.occurredAt.In(jst).Format("1/2 15:04") + " の記録"
 	if in.Note != nil {
 		note += "　" + *in.Note
 	}
 
-	newIDs := []int64{}
+	type added struct {
+		id       int64
+		reversal bool
+	}
+	newIDs := []added{}
 	for _, p := range plans {
 		var id int64
 		err := tx.QueryRowContext(ctx, `
@@ -214,7 +220,7 @@ func (h *movementHandler) correct(w http.ResponseWriter, r *http.Request) {
 			writeInternal(w, r, err)
 			return
 		}
-		newIDs = append(newIDs, id)
+		newIDs = append(newIDs, added{id, p.corrects != nil})
 	}
 	// 在庫を変える（発注済みの印は変えない）
 	for id, p := range products {
@@ -227,13 +233,13 @@ func (h *movementHandler) correct(w http.ResponseWriter, r *http.Request) {
 
 	// 返す記録は、変えたあとの商品の情報と一緒に読み直す
 	result := map[string]any{"replacement": nil}
-	for i, id := range newIDs {
-		m, err := scanMovement(tx.QueryRowContext(ctx, movementSelect+` WHERE m.id = $1`, id))
+	for _, a := range newIDs {
+		m, err := scanMovement(tx.QueryRowContext(ctx, movementSelect+` WHERE m.id = $1`, a.id))
 		if err != nil {
 			writeInternal(w, r, err)
 			return
 		}
-		if i == 0 {
+		if a.reversal {
 			result["reversal"] = m
 		} else {
 			result["replacement"] = m

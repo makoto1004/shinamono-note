@@ -102,8 +102,8 @@ func TestSales_月ごとの売上と粗利(t *testing.T) {
 			}
 		}
 	}
-	// 売上の合計は売値のある商品（A 7200＋C 1000）、原価は仕入れ価格のある商品（A 3600＋B 1200）、粗利は両方ある商品（A）
-	if nov.Total.Sales != 8200 || nov.Total.Cost != 4800 || nov.Total.GrossProfit != 3600 {
+	// 合計は、売値と仕入れ価格の両方がある商品（A）だけでそろえる（売上 − 原価 ＝ 粗利 になるように。点検の指摘 4）
+	if nov.Total.Sales != 7200 || nov.Total.Cost != 3600 || nov.Total.GrossProfit != 3600 {
 		t.Errorf("合計が違います：%+v", nov.Total)
 	}
 	if nov.MissingSalePrice != 1 || nov.MissingCostPrice != 1 {
@@ -131,7 +131,7 @@ func TestSales_となりのお店と月の指定(t *testing.T) {
 	if r := getSales(t, now); len(r.Items) != 0 {
 		t.Errorf("となりのお店の出荷が出ています：%+v", r.Items)
 	}
-	for _, q := range []string{"", "?month=2026-13", "?month=2026-1", "?month=abc"} {
+	for _, q := range []string{"", "?month=2026-13", "?month=2026-1", "?month=abc", "?month=0000-01", "?month=1999-12"} {
 		if rec := doRequest(t, http.MethodGet, "/api/reports/sales"+q, ""); rec.Code != http.StatusUnprocessableEntity {
 			t.Errorf("%q が 422 になりません：%d", q, rec.Code)
 		}
@@ -201,5 +201,56 @@ func TestSalePrice_登録と編集(t *testing.T) {
 	}
 	if rec := doRequest(t, http.MethodPost, "/api/products", `{"code":"B","name":"茶","initial_stock":1,"reorder_point":1,"sale_price":-5}`); rec.Code != http.StatusUnprocessableEntity {
 		t.Errorf("登録で売値 -5 が 422 になりません：%d", rec.Code)
+	}
+}
+
+// 点検の指摘 1：訂正後の記録をもう一度訂正しても、いちばん最初の記録の月で数える
+func TestSales_2回訂正しても最初の月で数える(t *testing.T) {
+	clearProducts(t)
+	a := createProduct(t, `{"code":"A","name":"豆","initial_stock":50,"reorder_point":1,"cost_price":600,"sale_price":1200}`)
+	_, out := postMovement(t, fmt.Sprintf(`{"product_id":%d,"kind":"out","quantity":5}`, a.ID))
+	setOccurred(t, out.Movement.ID, "2026-10-31 20:00")
+	_, r1 := postCorrect(t, out.Movement.ID, fmt.Sprintf(`{"cancel_only":false,"product_id":%d,"kind":"out","quantity":3}`, a.ID))
+	setOccurred(t, r1.Reversal.ID, "2026-11-02 10:00")
+	setOccurred(t, r1.Replacement.ID, "2026-11-02 10:00")
+	_, r2 := postCorrect(t, r1.Replacement.ID, fmt.Sprintf(`{"cancel_only":false,"product_id":%d,"kind":"out","quantity":2}`, a.ID))
+	setOccurred(t, r2.Reversal.ID, "2026-11-03 10:00")
+	setOccurred(t, r2.Replacement.ID, "2026-11-03 10:00")
+
+	if oct := getSales(t, "2026-10"); len(oct.Items) != 1 || oct.Items[0].Quantity != 2 {
+		t.Fatalf("10 月は 2 個のはず：%+v", oct.Items)
+	}
+	if nov := getSales(t, "2026-11"); len(nov.Items) != 0 {
+		t.Fatalf("11 月には出ないはず：%+v", nov.Items)
+	}
+	// 訂正後の記録を「取り消すだけ」にすると、10 月は 0 個（行が出ない）
+	_, r3 := postCorrect(t, r2.Replacement.ID, `{"cancel_only":true}`)
+	setOccurred(t, r3.Reversal.ID, "2026-11-04 10:00")
+	if oct := getSales(t, "2026-10"); len(oct.Items) != 0 {
+		t.Fatalf("取り消したので 10 月は出ないはず：%+v", oct.Items)
+	}
+	if nov := getSales(t, "2026-11"); len(nov.Items) != 0 {
+		t.Fatalf("11 月には出ないはず：%+v", nov.Items)
+	}
+}
+
+// 点検の指摘 3：まとめて出荷で選んだ日（営業日）の月で数える
+func TestSales_まとめて出荷は営業日の月で数える(t *testing.T) {
+	clearProducts(t)
+	a := createProduct(t, `{"code":"A","name":"豆","initial_stock":50,"reorder_point":1,"cost_price":600,"sale_price":1200}`)
+	var id int64
+	// 10/31 の売上を、11/1 の朝に記録した（起きた時刻は 11/1、営業日は 10/31）
+	testDB.QueryRow(`INSERT INTO stock_movements (shop_id, product_id, kind, quantity, stock_after, business_date, created_by, occurred_at)
+		VALUES ($1, $2, 'out', 4, 46, '2026-10-31', $3, '2026-11-01 08:00+09') RETURNING id`, testShopID, a.ID, testUserSub).Scan(&id)
+	if oct := getSales(t, "2026-10"); len(oct.Items) != 1 || oct.Items[0].Quantity != 4 {
+		t.Fatalf("10 月に 4 個のはず：%+v", oct.Items)
+	}
+	// 営業日のある記録を訂正しても、営業日の月で数える
+	_, r := postCorrect(t, id, fmt.Sprintf(`{"cancel_only":false,"product_id":%d,"kind":"out","quantity":3}`, a.ID))
+	if r.Replacement == nil {
+		t.Fatal("訂正できません")
+	}
+	if oct := getSales(t, "2026-10"); len(oct.Items) != 1 || oct.Items[0].Quantity != 3 {
+		t.Fatalf("訂正後も 10 月に 3 個のはず：%+v", oct.Items)
 	}
 }

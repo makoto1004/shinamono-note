@@ -51,8 +51,10 @@ UPDATE products SET ordered_at = NULL WHERE code = 'CF-001';
 -- 出荷 8（在庫 20 → 12）を、出荷 5 に直す
 CREATE TEMP TABLE t_mv AS SELECT pg_temp.mv('CF-001', 'out', 8, 12) AS out_id;
 
-SELECT pg_temp.expect_error('取り消す前に訂正後を足す',
-    $q$SELECT pg_temp.mv('CF-001', 'out', 5, 7, NULL, (SELECT out_id FROM t_mv))$q$);
+-- 取り消しのない訂正後は、トランザクションの終わりに止まる（ここでは確かめをすぐ行う設定にして確かめる）
+SELECT pg_temp.expect_error('取り消しのない訂正後',
+    $q$SET CONSTRAINTS stock_movements_replacement_has_reversal IMMEDIATE; SELECT pg_temp.mv('CF-001', 'out', 5, 7, NULL, (SELECT out_id FROM t_mv))$q$);
+SET CONSTRAINTS stock_movements_replacement_has_reversal DEFERRED;
 SELECT pg_temp.mv('CF-001', 'in', 8, 20, (SELECT out_id FROM t_mv));                  -- 取り消し（入荷 8）
 SELECT pg_temp.mv('CF-001', 'out', 5, 15, NULL, (SELECT out_id FROM t_mv));           -- 訂正後（出荷 5）
 
@@ -86,6 +88,15 @@ SELECT pg_temp.expect_error('記録を書き換える',
     $q$UPDATE stock_movements SET quantity = 1$q$);
 SELECT pg_temp.expect_error('取り消しが同じ向き',
     $q$SELECT pg_temp.mv('CF-001', 'out', 5, 10, (SELECT id FROM stock_movements WHERE replaces_id = (SELECT out_id FROM t_mv)))$q$);
+
+-- 訂正後 → 取り消し の順でも入れられる（入荷の数を直すとき、在庫が途中でマイナスにならないように）
+CREATE TEMP TABLE t_mv4 AS SELECT pg_temp.mv('CF-003', 'in', 4, 14) AS in_id;
+SELECT pg_temp.mv('CF-003', 'in', 3, 17, NULL, (SELECT in_id FROM t_mv4));
+SELECT pg_temp.mv('CF-003', 'out', 4, 13, (SELECT in_id FROM t_mv4));
+SET CONSTRAINTS ALL IMMEDIATE;   -- ここで終わりの確かめを行う（エラーにならない）
+
+-- 営業日の列（2026-11-29）
+SELECT pg_temp.expect_error('営業日が日付でない', $q$INSERT INTO stock_movements (shop_id, product_id, kind, quantity, stock_after, business_date, created_by) SELECT shop_id, id, 'out', 1, 0, 'あした', '00000000-0000-4000-8000-000000000001' FROM products WHERE code = 'CF-003'$q$);
 
 DO $$
 BEGIN

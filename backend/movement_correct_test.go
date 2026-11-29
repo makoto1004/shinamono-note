@@ -128,6 +128,7 @@ func TestCorrect_できないとき(t *testing.T) {
 	}{
 		{"直す所がない", out.Movement.ID, fmt.Sprintf(`{"cancel_only":false,"product_id":%d,"kind":"out","quantity":12}`, p.ID), 422, "NO_CHANGE"},
 		{"入荷を取り消すと在庫がマイナス", in.Movement.ID, `{"cancel_only":true}`, 409, "INSUFFICIENT_STOCK"},
+		{"入荷の訂正で最後の在庫がマイナス", in.Movement.ID, fmt.Sprintf(`{"cancel_only":false,"product_id":%d,"kind":"in","quantity":1}`, p.ID), 409, "INSUFFICIENT_STOCK"},
 		{"訂正後の出荷で在庫が足りない", out.Movement.ID, fmt.Sprintf(`{"cancel_only":false,"product_id":%d,"kind":"out","quantity":99}`, p.ID), 409, "INSUFFICIENT_STOCK"},
 		{"訂正済みの記録", done.Movement.ID, `{"cancel_only":true}`, 409, "NOT_CORRECTABLE"},
 		{"取り消しの記録", rv.Reversal.ID, `{"cancel_only":true}`, 409, "NOT_CORRECTABLE"},
@@ -177,5 +178,24 @@ func TestGetMovement(t *testing.T) {
 	json.Unmarshal(rec.Body.Bytes(), &m)
 	if m.ProductName != "豆" || m.Quantity != 2 || m.ProductStatus != "active" || m.OccurredAt.IsZero() {
 		t.Errorf("中身が違います：%+v", m)
+	}
+}
+
+// 点検の指摘 2：入荷のあと少し売れても、最後の在庫がマイナスにならなければ入荷の数を直せる
+func TestCorrect_売れたあとでも入荷の数を直せる(t *testing.T) {
+	clearProducts(t)
+	p := createProduct(t, `{"code":"A","name":"豆","initial_stock":0,"reorder_point":1}`)
+	_, in := postMovement(t, fmt.Sprintf(`{"product_id":%d,"kind":"in","quantity":12}`, p.ID)) // 12
+	postMovement(t, fmt.Sprintf(`{"product_id":%d,"kind":"out","quantity":5}`, p.ID))          // 7
+	rec, r := postCorrect(t, in.Movement.ID, fmt.Sprintf(`{"cancel_only":false,"product_id":%d,"kind":"in","quantity":10}`, p.ID))
+	if rec.Code != http.StatusCreated {
+		t.Fatalf("直せません：%d %s", rec.Code, rec.Body.String())
+	}
+	if s := stockOf(t, p.ID); s != 5 {
+		t.Errorf("在庫が %d（5 のはず）", s)
+	}
+	// 訂正後を先に足すので、どちらの記録の「記録後の在庫」もマイナスにならない
+	if r.Replacement == nil || r.Replacement.StockAfter != 17 || r.Reversal.StockAfter != 5 {
+		t.Errorf("記録後の在庫が違います：訂正後 %+v／取り消し %+v", r.Replacement, r.Reversal)
 	}
 }
