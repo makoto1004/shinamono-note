@@ -43,7 +43,7 @@ func requireIdentity(a authenticator, shop shopResolver, next http.Handler) http
 		shopID, err := shop(r.Context(), sub)
 		if err != nil {
 			if errors.Is(err, errNoShop) {
-				writeError(w, http.StatusForbidden, "NO_SHOP", "このアカウントに使えるお店がありません。お店の管理者に確かめてください", nil)
+				writeError(w, http.StatusForbidden, "NO_SHOP", "このアカウントにはお店が登録されていません。管理者に連絡してください", nil)
 				return
 			}
 			writeInternal(w, r, err)

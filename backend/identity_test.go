@@ -91,7 +91,7 @@ func TestRequireIdentity(t *testing.T) {
 			t.Fatalf("403 になりません：%d", rec.Code)
 		}
 		mustContain(t, rec.Body.String(), `"code":"NO_SHOP"`)
-		mustContain(t, rec.Body.String(), "使えるお店がありません")
+		mustContain(t, rec.Body.String(), "このアカウントにはお店が登録されていません。管理者に連絡してください")
 	})
 	t.Run("お店の決定で思わぬエラーなら 500（中身は返さない）", func(t *testing.T) {
 		rec := httptest.NewRecorder()

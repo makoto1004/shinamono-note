@@ -228,7 +228,7 @@ func TestListProducts_絞り込みの値が正しくなければ422(t *testing.T
 
 func TestServerError_中の情報を返さない(t *testing.T) {
 	// 存在しないお店（外部キーで失敗する）で登録して、500 の中身を確かめる
-		req := httptest.NewRequest(http.MethodPost, "/api/products", strings.NewReader(`{"code":"X","name":"A","initial_stock":0,"reorder_point":0}`))
+	req := httptest.NewRequest(http.MethodPost, "/api/products", strings.NewReader(`{"code":"X","name":"A","initial_stock":0,"reorder_point":0}`))
 	rec := httptest.NewRecorder()
 	newHandler(testDB, testConfig(), devAuth{sub: testUserSub}, devShop(999999)).ServeHTTP(rec, req)
 	if rec.Code != http.StatusInternalServerError {
