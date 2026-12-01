@@ -87,7 +87,7 @@ func (h *movementHandler) correct(w http.ResponseWriter, r *http.Request) {
 		SELECT m.product_id, m.kind, m.quantity, m.corrects_id IS NOT NULL,
 		       EXISTS (SELECT 1 FROM stock_movements c WHERE c.corrects_id = m.id), m.occurred_at
 		  FROM stock_movements m
-		 WHERE m.id = $1 AND m.shop_id = $2`, origID, h.cfg.DevShopID).Scan(
+		 WHERE m.id = $1 AND m.shop_id = $2`, origID, identityFrom(r).ShopID).Scan(
 		&orig.productID, &orig.kind, &orig.quantity, &orig.isReversal, &orig.isCorrected, &orig.occurredAt)
 	if errors.Is(err, sql.ErrNoRows) {
 		writeMovementNotFound(w)
@@ -123,7 +123,7 @@ func (h *movementHandler) correct(w http.ResponseWriter, r *http.Request) {
 		var p locked
 		err := tx.QueryRowContext(ctx,
 			`SELECT name, status, stock FROM products WHERE id = $1 AND shop_id = $2 FOR UPDATE`,
-			id, h.cfg.DevShopID).Scan(&p.name, &p.status, &p.stock)
+			id, identityFrom(r).ShopID).Scan(&p.name, &p.status, &p.stock)
 		if errors.Is(err, sql.ErrNoRows) {
 			writeValidation(w, map[string]string{"product_id": "商品が見つかりません"})
 			return
@@ -209,7 +209,7 @@ func (h *movementHandler) correct(w http.ResponseWriter, r *http.Request) {
 			INSERT INTO stock_movements (shop_id, product_id, kind, quantity, stock_after, note, corrects_id, replaces_id, created_by)
 			VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
 			RETURNING id`,
-			h.cfg.DevShopID, p.productID, p.kind, p.quantity, p.after, note, p.corrects, p.replaces, h.cfg.DevUserSub).Scan(&id)
+			identityFrom(r).ShopID, p.productID, p.kind, p.quantity, p.after, note, p.corrects, p.replaces, identityFrom(r).Sub).Scan(&id)
 		if err != nil {
 			// 同じ記録を同時に訂正したとき（一意の索引で後の方が止まる）
 			var pqErr *pq.Error
@@ -225,7 +225,7 @@ func (h *movementHandler) correct(w http.ResponseWriter, r *http.Request) {
 	// 在庫を変える（発注済みの印は変えない）
 	for id, p := range products {
 		if _, err := tx.ExecContext(ctx, `UPDATE products SET stock = $1 WHERE id = $2 AND shop_id = $3`,
-			p.stock, id, h.cfg.DevShopID); err != nil {
+			p.stock, id, identityFrom(r).ShopID); err != nil {
 			writeInternal(w, r, err)
 			return
 		}

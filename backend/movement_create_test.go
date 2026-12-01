@@ -82,7 +82,7 @@ func TestCreateMovement_同時に出荷してもマイナスにならない(t *t
 			req := httptest.NewRequest(http.MethodPost, "/api/stock-movements",
 				strings.NewReader(fmt.Sprintf(`{"product_id":%d,"kind":"out","quantity":3}`, p.ID)))
 			rec := httptest.NewRecorder()
-			newHandler(testDB, testConfig()).ServeHTTP(rec, req)
+			testHandler().ServeHTTP(rec, req)
 			codes[i] = rec.Code
 		}(i)
 	}

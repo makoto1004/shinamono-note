@@ -58,7 +58,7 @@ func (h *productHandler) get(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	p, err := scanProduct(h.db.QueryRowContext(r.Context(),
-		`SELECT `+productColumns+` FROM products WHERE id = $1 AND shop_id = $2`, id, h.cfg.DevShopID))
+		`SELECT `+productColumns+` FROM products WHERE id = $1 AND shop_id = $2`, id, identityFrom(r).ShopID))
 	if errors.Is(err, sql.ErrNoRows) {
 		writeNotFound(w)
 		return
@@ -155,7 +155,7 @@ func (h *productHandler) update(w http.ResponseWriter, r *http.Request) {
 	}
 
 	// 列の名前は上の決まった名前だけ（送られた文字を SQL に入れない）
-	args = append(args, id, h.cfg.DevShopID)
+	args = append(args, id, identityFrom(r).ShopID)
 	n := len(args)
 	h.writeUpdated(w, r, h.db.QueryRowContext(r.Context(),
 		`UPDATE products SET `+strings.Join(sets, ", ")+
@@ -186,7 +186,7 @@ func (h *productHandler) setStatus(w http.ResponseWriter, r *http.Request) {
 		       ordered_at = CASE WHEN $1::varchar = 'ended' THEN NULL ELSE ordered_at END,
 		       order_canceled_at = CASE WHEN $1::varchar = 'ended' THEN NULL ELSE order_canceled_at END
 		 WHERE id = $2 AND shop_id = $3
-		RETURNING `+productColumns, *in.Status, id, h.cfg.DevShopID))
+		RETURNING `+productColumns, *in.Status, id, identityFrom(r).ShopID))
 }
 
 // PATCH /api/products/{id}/order：発注済みの印を付ける（今の日時）・発注を取り消す（R9）
@@ -217,5 +217,5 @@ func (h *productHandler) setOrder(w http.ResponseWriter, r *http.Request) {
 		         ELSE order_canceled_at
 		       END
 		 WHERE id = $2 AND shop_id = $3
-		RETURNING `+productColumns, *in.Ordered, id, h.cfg.DevShopID))
+		RETURNING `+productColumns, *in.Ordered, id, identityFrom(r).ShopID))
 }

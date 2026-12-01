@@ -77,7 +77,7 @@ func (h *movementHandler) list(w http.ResponseWriter, r *http.Request) {
 		        (SELECT b.occurred_at, b.id FROM stock_movements b WHERE b.id = $3 AND b.shop_id = $1))
 		 ORDER BY m.occurred_at DESC, m.id DESC
 		 LIMIT $4`,
-		h.cfg.DevShopID, productID, beforeID, limit+1)
+		identityFrom(r).ShopID, productID, beforeID, limit+1)
 	if err != nil {
 		writeInternal(w, r, err)
 		return
@@ -165,7 +165,7 @@ func (h *movementHandler) get(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	m, err := scanMovement(h.db.QueryRowContext(r.Context(),
-		movementSelect+` WHERE m.id = $1 AND m.shop_id = $2`, id, h.cfg.DevShopID))
+		movementSelect+` WHERE m.id = $1 AND m.shop_id = $2`, id, identityFrom(r).ShopID))
 	if errors.Is(err, sql.ErrNoRows) {
 		writeMovementNotFound(w)
 		return

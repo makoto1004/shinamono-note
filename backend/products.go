@@ -142,7 +142,7 @@ func (h *productHandler) list(w http.ResponseWriter, r *http.Request) {
 		     ELSE 2
 		   END,
 		   code`,
-		h.cfg.DevShopID, includeEnded, lowOnly, q, pattern)
+		identityFrom(r).ShopID, includeEnded, lowOnly, q, pattern)
 	if err != nil {
 		writeInternal(w, r, err)
 		return
@@ -173,7 +173,7 @@ func (h *productHandler) list(w http.ResponseWriter, r *http.Request) {
 		  COALESCE(sum(cost_price::bigint * stock), 0),
 		  count(*) FILTER (WHERE cost_price IS NULL)
 		  FROM products
-		 WHERE shop_id = $1 AND status = 'active'`, h.cfg.DevShopID).Scan(
+		 WHERE shop_id = $1 AND status = 'active'`, identityFrom(r).ShopID).Scan(
 		&list.Summary.LowCount, &list.Summary.UnorderedCount, &list.Summary.WaitingCount,
 		&list.Summary.ActiveCount, &list.Summary.StockValueTotal, &list.Summary.MissingPriceCount)
 	if err != nil {
@@ -281,7 +281,7 @@ func (h *productHandler) create(w http.ResponseWriter, r *http.Request) {
 		INSERT INTO products (shop_id, code, name, stock, reorder_point, supplier, cost_price, sale_price)
 		VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
 		RETURNING `+productColumns,
-		h.cfg.DevShopID, *in.Code, *in.Name, *in.InitialStock, *in.ReorderPoint, in.Supplier, in.CostPrice, in.SalePrice))
+		identityFrom(r).ShopID, *in.Code, *in.Name, *in.InitialStock, *in.ReorderPoint, in.Supplier, in.CostPrice, in.SalePrice))
 	if err != nil {
 		var pqErr *pq.Error
 		if errors.As(err, &pqErr) && pqErr.Code == "23505" && pqErr.Constraint == "products_shop_code_key" {
@@ -296,7 +296,7 @@ func (h *productHandler) create(w http.ResponseWriter, r *http.Request) {
 	_, err = tx.ExecContext(r.Context(), `
 		INSERT INTO stock_movements (shop_id, product_id, kind, quantity, stock_after, note, created_by)
 		VALUES ($1, $2, 'initial', $3, $3, '登録時の在庫', $4)`,
-		h.cfg.DevShopID, p.ID, p.Stock, h.cfg.DevUserSub)
+		identityFrom(r).ShopID, p.ID, p.Stock, identityFrom(r).Sub)
 	if err != nil {
 		writeInternal(w, r, err)
 		return

@@ -84,7 +84,7 @@ func (h *movementHandler) sales(w http.ResponseWriter, r *http.Request) {
 		writeValidation(w, map[string]string{"month": "月は 2026-11 の形で指定してください"})
 		return
 	}
-	rows, err := h.db.QueryContext(r.Context(), salesSQL, h.cfg.DevShopID, month)
+	rows, err := h.db.QueryContext(r.Context(), salesSQL, identityFrom(r).ShopID, month)
 	if err != nil {
 		writeInternal(w, r, err)
 		return

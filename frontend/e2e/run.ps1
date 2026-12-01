@@ -56,6 +56,7 @@ try {
     # 「$db?」と書くと「db?」という名前の変数になるので、${db} と書く
     $psi.Environment['DATABASE_URL'] = "postgres://e2e@127.0.0.1:$pgPort/${db}?sslmode=disable"
     $psi.Environment['API_ADDR'] = '127.0.0.1:8091'
+    $psi.Environment['AUTH_MODE'] = 'dev'
     $psi.Environment['DEV_SHOP_ID'] = '1'
     $psi.Environment['DEV_USER_SUB'] = '00000000-0000-4000-8000-000000000001'
     $api = [Diagnostics.Process]::Start($psi)

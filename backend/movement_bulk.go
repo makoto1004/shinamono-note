@@ -104,7 +104,7 @@ func (h *movementHandler) bulkOut(w http.ResponseWriter, r *http.Request) {
 		var s locked
 		err := tx.QueryRowContext(ctx,
 			`SELECT stock, status FROM products WHERE id = $1 AND shop_id = $2 FOR UPDATE`,
-			*l.ProductID, h.cfg.DevShopID).Scan(&s.stock, &s.status)
+			*l.ProductID, identityFrom(r).ShopID).Scan(&s.stock, &s.status)
 		if err == nil {
 			stocks[*l.ProductID] = s
 		} else if !isNoRows(err) {
@@ -137,17 +137,17 @@ func (h *movementHandler) bulkOut(w http.ResponseWriter, r *http.Request) {
 		after := stocks[*l.ProductID].stock - *l.Quantity
 		m := movementJSON{
 			ProductID: *l.ProductID, Kind: "out", Quantity: *l.Quantity, StockAfter: after,
-			Note: in.Note, CreatedBy: h.cfg.DevUserSub, ProductStatus: "active", BusinessDate: in.BusinessDate,
+			Note: in.Note, CreatedBy: identityFrom(r).Sub, ProductStatus: "active", BusinessDate: in.BusinessDate,
 		}
 		err := tx.QueryRowContext(ctx,
 			`UPDATE products SET stock = $1 WHERE id = $2 AND shop_id = $3 RETURNING code, name`,
-			after, m.ProductID, h.cfg.DevShopID).Scan(&m.ProductCode, &m.ProductName)
+			after, m.ProductID, identityFrom(r).ShopID).Scan(&m.ProductCode, &m.ProductName)
 		if err == nil {
 			err = tx.QueryRowContext(ctx, `
 				INSERT INTO stock_movements (shop_id, product_id, kind, quantity, stock_after, note, business_date, created_by)
 				VALUES ($1, $2, 'out', $3, $4, $5, $6::date, $7)
 				RETURNING id, occurred_at, created_at`,
-				h.cfg.DevShopID, m.ProductID, m.Quantity, after, m.Note, m.BusinessDate, m.CreatedBy).Scan(&m.ID, &m.OccurredAt, &m.CreatedAt)
+				identityFrom(r).ShopID, m.ProductID, m.Quantity, after, m.Note, m.BusinessDate, m.CreatedBy).Scan(&m.ID, &m.OccurredAt, &m.CreatedAt)
 		}
 		if err != nil {
 			writeInternal(w, r, err)

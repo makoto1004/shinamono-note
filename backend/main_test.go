@@ -6,6 +6,7 @@ package main
 import (
 	"database/sql"
 	"fmt"
+	"net/http"
 	"net/url"
 	"os"
 	"strings"
@@ -88,7 +89,12 @@ func clearProducts(t *testing.T) {
 }
 
 func testConfig() config {
-	return config{DevShopID: testShopID, DevUserSub: testUserSub}
+	return config{AuthMode: "dev", DevShopID: testShopID, DevUserSub: testUserSub}
+}
+
+// テスト用のハンドラー：ログインの代わりに、テストのお店・利用者で動く
+func testHandler() http.Handler {
+	return newHandler(testDB, testConfig(), devAuth{sub: testUserSub}, devShop(testShopID))
 }
 
 func mustContain(t *testing.T, body, want string) {

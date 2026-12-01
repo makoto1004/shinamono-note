@@ -21,15 +21,26 @@ import (
 
 type config struct {
 	DatabaseURL string
-	// ログイン（Cognito）を付けるまでのあいだ、使うお店と記録した人をここで決める
+	Addr        string
+	// API の動き方：dev（ログインなし・開発用）か cognito（ログインあり）
+	AuthMode string
+	// dev のときだけ使う：使うお店と記録した人
 	DevShopID  int64
 	DevUserSub string
-	Addr       string
+	// cognito のときだけ使う
+	CognitoRegion     string
+	CognitoUserPoolID string
+	CognitoClientID   string
 }
 
 func loadConfig() (config, error) {
 	// .env は stock-app の直下にある（backend から見て 1 つ上）。backend に置いてもよい
-	for _, f := range []string{".env", "../.env"} {
+	return loadConfigFrom([]string{".env", "../.env"})
+}
+
+// files のうち、最初に見つかった .env を読んでから、環境変数で設定を作る（テストでは files を空にする）
+func loadConfigFrom(files []string) (config, error) {
+	for _, f := range files {
 		if _, err := os.Stat(f); err == nil {
 			if err := godotenv.Load(f); err != nil {
 				return config{}, fmt.Errorf("%s を読めません：%w", f, err)
@@ -38,20 +49,41 @@ func loadConfig() (config, error) {
 		}
 	}
 	c := config{
-		DatabaseURL: os.Getenv("DATABASE_URL"),
-		DevUserSub:  os.Getenv("DEV_USER_SUB"),
-		Addr:        os.Getenv("API_ADDR"),
+		DatabaseURL:       os.Getenv("DATABASE_URL"),
+		Addr:              os.Getenv("API_ADDR"),
+		AuthMode:          os.Getenv("AUTH_MODE"),
+		DevUserSub:        os.Getenv("DEV_USER_SUB"),
+		CognitoRegion:     os.Getenv("COGNITO_REGION"),
+		CognitoUserPoolID: os.Getenv("COGNITO_USER_POOL_ID"),
+		CognitoClientID:   os.Getenv("COGNITO_CLIENT_ID"),
 	}
 	if c.DatabaseURL == "" {
 		return c, errors.New(".env に DATABASE_URL がありません")
 	}
-	id, err := strconv.ParseInt(os.Getenv("DEV_SHOP_ID"), 10, 64)
-	if err != nil || id < 1 {
-		return c, errors.New(".env の DEV_SHOP_ID（使うお店の番号）を 1 以上の数で書いてください")
-	}
-	c.DevShopID = id
-	if c.DevUserSub == "" {
-		return c, errors.New(".env に DEV_USER_SUB（記録した人の ID。ログインを付けるまでの仮）がありません")
+	switch c.AuthMode {
+	case "dev":
+		// dev は本番に持ち込まない。COGNITO_* が混ざっていたら設定の間違いとして止める
+		if c.CognitoRegion != "" || c.CognitoUserPoolID != "" || c.CognitoClientID != "" {
+			return c, errors.New("AUTH_MODE=dev のときは COGNITO_* を書かないでください（dev はログインなしの開発用です）")
+		}
+		id, err := strconv.ParseInt(os.Getenv("DEV_SHOP_ID"), 10, 64)
+		if err != nil || id < 1 {
+			return c, errors.New("DEV_SHOP_ID（使うお店の番号）を 1 以上の数で書いてください")
+		}
+		c.DevShopID = id
+		if c.DevUserSub == "" {
+			return c, errors.New("DEV_USER_SUB（記録した人の ID。dev のときの仮）がありません")
+		}
+	case "cognito":
+		for _, kv := range [][2]string{
+			{"COGNITO_REGION", c.CognitoRegion}, {"COGNITO_USER_POOL_ID", c.CognitoUserPoolID}, {"COGNITO_CLIENT_ID", c.CognitoClientID},
+		} {
+			if kv[1] == "" {
+				return c, fmt.Errorf("AUTH_MODE=cognito のときは %s が必要です", kv[0])
+			}
+		}
+	default:
+		return c, errors.New("AUTH_MODE を dev か cognito で書いてください（dev はログインなしの開発用）")
 	}
 	if c.Addr == "" {
 		// このパソコンの中からだけつながるようにする
@@ -60,8 +92,8 @@ func loadConfig() (config, error) {
 	return c, nil
 }
 
-// URL と処理のつなぎ方
-func newHandler(db *sql.DB, cfg config) http.Handler {
+// URL と処理のつなぎ方。利用者（お店とだれか）は a・shop で決め、ハンドラーは identityFrom(r) で受け取る
+func newHandler(db *sql.DB, cfg config, a authenticator, shop shopResolver) http.Handler {
 	p := &productHandler{db: db, cfg: cfg}
 	m := &movementHandler{db: db, cfg: cfg}
 	mux := http.NewServeMux()
@@ -78,13 +110,26 @@ func newHandler(db *sql.DB, cfg config) http.Handler {
 	mux.HandleFunc("GET /api/stock-movements/{id}", m.get)
 	mux.HandleFunc("POST /api/stock-movements/{id}/correct", m.correct)
 	mux.HandleFunc("GET /api/reports/sales", m.sales)
-	return mux
+	return requireIdentity(a, shop, mux)
 }
 
 func main() {
 	cfg, err := loadConfig()
 	if err != nil {
 		log.Fatal(err)
+	}
+	var (
+		auth authenticator
+		shop shopResolver
+	)
+	switch cfg.AuthMode {
+	case "dev":
+		auth, shop = devAuth{sub: cfg.DevUserSub}, devShop(cfg.DevShopID)
+		log.Print("動き方：dev（ログインなし。本番では使わない）")
+	case "cognito":
+		// Cognito の確認は次の作業（Task 2）で入れる。それまでは、ログインなしで動かさないよう起動を止める
+		log.Print("動き方：cognito")
+		log.Fatal("Cognito のログイン確認はまだ実装していないため、起動できません。今は AUTH_MODE=dev で動かしてください")
 	}
 	db, err := sql.Open("postgres", cfg.DatabaseURL)
 	if err != nil {
@@ -98,7 +143,7 @@ func main() {
 
 	srv := &http.Server{
 		Addr:              cfg.Addr,
-		Handler:           newHandler(db, cfg),
+		Handler:           newHandler(db, cfg, auth, shop),
 		ReadHeaderTimeout: 5 * time.Second,
 		ReadTimeout:       10 * time.Second,
 		WriteTimeout:      10 * time.Second,

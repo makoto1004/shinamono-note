@@ -61,7 +61,7 @@ func (h *movementHandler) create(w http.ResponseWriter, r *http.Request) {
 	var status string
 	err = tx.QueryRowContext(ctx,
 		`SELECT stock, status FROM products WHERE id = $1 AND shop_id = $2 FOR UPDATE`,
-		*in.ProductID, h.cfg.DevShopID).Scan(&stock, &status)
+		*in.ProductID, identityFrom(r).ShopID).Scan(&stock, &status)
 	if errors.Is(err, sql.ErrNoRows) {
 		writeNotFound(w)
 		return
@@ -97,7 +97,7 @@ func (h *movementHandler) create(w http.ResponseWriter, r *http.Request) {
 		   SET stock = $1,
 		       ordered_at = CASE WHEN $2 THEN NULL ELSE ordered_at END
 		 WHERE id = $3 AND shop_id = $4
-		RETURNING `+productColumns, after, unmark, *in.ProductID, h.cfg.DevShopID))
+		RETURNING `+productColumns, after, unmark, *in.ProductID, identityFrom(r).ShopID))
 	if err != nil {
 		writeInternal(w, r, err)
 		return
@@ -106,13 +106,13 @@ func (h *movementHandler) create(w http.ResponseWriter, r *http.Request) {
 	m := movementJSON{
 		ProductID: p.ID, ProductCode: p.Code, ProductName: p.Name,
 		Kind: *in.Kind, Quantity: *in.Quantity, StockAfter: after,
-		Note: in.Note, CreatedBy: h.cfg.DevUserSub, ProductStatus: p.Status,
+		Note: in.Note, CreatedBy: identityFrom(r).Sub, ProductStatus: p.Status,
 	}
 	err = tx.QueryRowContext(ctx, `
 		INSERT INTO stock_movements (shop_id, product_id, kind, quantity, stock_after, note, created_by)
 		VALUES ($1, $2, $3, $4, $5, $6, $7)
 		RETURNING id, occurred_at, created_at`,
-		h.cfg.DevShopID, p.ID, m.Kind, m.Quantity, m.StockAfter, m.Note, m.CreatedBy).Scan(&m.ID, &m.OccurredAt, &m.CreatedAt)
+		identityFrom(r).ShopID, p.ID, m.Kind, m.Quantity, m.StockAfter, m.Note, m.CreatedBy).Scan(&m.ID, &m.OccurredAt, &m.CreatedAt)
 	if err != nil {
 		writeInternal(w, r, err)
 		return
