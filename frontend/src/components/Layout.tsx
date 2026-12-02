@@ -40,7 +40,11 @@ export default function Layout() {
             {loadError}{' '}
             {/* 期限切れのときは、移らずにここで案内する（入力中の内容を消さないため） */}
             {sessionExpired ? (
-              <button type="button" className="button small ghost" onClick={login}>ログインし直す</button>
+              <>
+                <button type="button" className="button small ghost" onClick={login}>ログインし直す</button>
+                {' '}
+                <span className="hint">入力中の内容は控えてから押してください</span>
+              </>
             ) : (
               <button type="button" className="button small ghost" onClick={() => void reload()}>読み直す</button>
             )}

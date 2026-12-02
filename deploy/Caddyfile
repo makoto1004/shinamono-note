@@ -16,6 +16,10 @@ shinamono.mise-register.com {
 	# それ以外は画面（Vite のビルド結果）。画面の中のページ移動は index.html に任せる
 	handle {
 		root * /srv/web
+		# 画面の入口（index.html。/ や、ページ移動で index.html に回される URL も含む）は、更新のあとにブラウザが必ず確かめ直す。
+		# ハッシュ付きのファイル（/assets/ の下）だけは、そのままキャッシュしてよい
+		@shell not path /assets/*
+		header @shell Cache-Control "no-cache"
 		try_files {path} /index.html
 		file_server
 	}

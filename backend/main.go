@@ -13,6 +13,7 @@ import (
 	"os"
 	"os/signal"
 	"strconv"
+	"syscall"
 	"time"
 
 	"github.com/joho/godotenv"
@@ -161,7 +162,7 @@ func main() {
 		WriteTimeout:      10 * time.Second,
 	}
 	// Ctrl + C で止めたときは、処理中の通信を終えてから止まる（ポート 8080 を空けて終わる）
-	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt)
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM) // docker stop は SIGTERM を送る
 	defer stop()
 	go func() {
 		<-ctx.Done()

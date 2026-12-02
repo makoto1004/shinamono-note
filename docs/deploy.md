@@ -58,6 +58,7 @@ AWS コンソールの右上のリージョンを「アジアパシフィック�
 
 - 「ブランディング」または「ドメイン」の画面で、Cognito のドメインを作る。**Cognito のプレフィックス（前につく文字）を使う**（自分のドメインは使わない）。
 - 形：`https://<プレフィックス>.auth.ap-northeast-1.amazoncognito.com`。プレフィックスは世界で 1 つだけの名前にする。
+- ログイン画面が出ないとき：アプリのクライアントに、ログイン画面のスタイル（managed login のスタイル）が割り当てられているかを確かめる。
 - 費用：Cognito のドメイン自体は無料の範囲。**画面に金額が出たら止めて、料金ページを確かめる。**
 - 確かめ方：ドメインの一覧に出る。ログイン画面（managed login）を開くと、ユーザー名とパスワードの入力欄が出る。
 - 日本語表示：ログイン画面の言語が日本語になるかを見る。**結果を docs/business-rules.md の 7-3 の表に書く。** 日本語にならなくても、先に進んでよい（英語のまま使う）。
@@ -82,6 +83,7 @@ AWS コンソールの右上のリージョンを「アジアパシフィック�
 - ユーザープールの「ユーザー」から、店主のユーザーを作る（ユーザー名は `<ログイン ID>`、仮のパスワードは運営者が自分で決めて入れる。**チャットには書かない**）。
 - 店主が最初にログインするときに、パスワードの変更を求められることがある。
 - 作ったユーザーの画面にある「ユーザー ID（sub）」を、`<店主の sub>` として控える。形は `xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx`。手順 6 で使う。
+- ログインをユーザー名で行うので、店主は自分でパスワードを再設定できない（メールや電話を使わないため）。忘れたときは、運営者が Cognito のコンソールでパスワードを再設定する。
 - 費用：無料の範囲。
 - 確かめ方：ユーザーの一覧に出て、状態が「確認済み」または「パスワード変更が必要」になっている。
 
@@ -111,7 +113,11 @@ AWS コンソールで Lightsail を開く。
 
 ### 2-3　ファイアウォールを決める
 
-インスタンスの「ネットワーク」→「IPv4 ファイアウォール」で、ルールを次のとおりにする。
+Lightsail のファイアウォールは、IPv4 用と IPv6 用が別々にある。**両方とも**同じ設定にする（IPv6 を放っておくと、22 番が世界中に開いたままになる）。
+
+先に、2-1 で選んだプランが**デュアルスタック（IPv4 と IPv6 の両方が使えるもの）**であることを、画面で確かめる。**IPv6 のみのプランは選ばない**（手順 3 の A レコードと https の証明書に IPv4 が要るため）。
+
+インスタンスの「ネットワーク」→「IPv4 ファイアウォール」で、ルールを次のとおりにする。続けて、同じ画面の IPv6 ファイアウォールのタブでも、同じ 3 つのルールにする（IPv6 のタブの表示は画面で確かめる）。
 
 | 種類 | ポート | 許可する相手 |
 |---|---|---|
@@ -121,7 +127,7 @@ AWS コンソールで Lightsail を開く。
 
 - ほかのルール（5432 など）は作らない。**5432（データベース）と 8080（API）は、絶対に開けない。**
 - 費用：無料。
-- 確かめ方：ルールの一覧が上の 3 つだけになっている。
+- 確かめ方：IPv4・IPv6 のどちらのタブも、ルールの一覧が上の 3 つだけになっている。
 
 ### 2-4　Docker を入れる
 
@@ -315,10 +321,11 @@ ls -l ~/backups
 crontab -e
 ```
 
-開いた画面の最後に、1 行足す（毎晩 3 時。サーバーの時計は UTC のことが多く、日本の昼 12 時になる。気になるなら、時刻を直す）。
+開いた画面の最後に、1 行足す（毎晩、日本時間の午前 3 時。サーバーの時計は UTC なので、UTC の 18 時 ＝ 日本の午前 3 時になる）。
 
 ```
-0 3 * * * bash /home/<ユーザー名>/shinamono/backup.sh >> /home/<ユーザー名>/backups/cron.log 2>&1
+# UTC 18:00 = 日本時間 03:00
+0 18 * * * bash /home/<ユーザー名>/shinamono/backup.sh >> /home/<ユーザー名>/backups/cron.log 2>&1
 ```
 
 - **`bash` を付けて呼ぶ**（Windows で作った tar.gz は、実行できる権限が消えていることがあるため。`./backup.sh` の形にしない）。
@@ -326,6 +333,7 @@ crontab -e
 - `<ユーザー名>` は、`echo $USER` で出る名前。
 - 費用：無料。ディスクの 40GB の中に置く（7 日分。小さなデータなので、ほとんど場所を取らない）。
 - 確かめ方：翌日、`ls -l ~/backups` に新しい `.dump` ができている。`~/backups/cron.log` に「バックアップに失敗しました」が無い。
+- **週に 1 回、`ls -l ~/backups` を見て、新しい `.dump` が毎日できているかを確かめる。** cron は失敗しても何も知らせてこない（静かに止まる）ので、自分で見に行く。
 
 ### 7-2　Lightsail の自動スナップショット
 
@@ -342,9 +350,12 @@ crontab -e
 ```bash
 cd ~/shinamono
 ls ~/backups                       # 戻したい日のファイルを選ぶ
-docker compose -f compose.prod.yaml exec -T db pg_restore -U sorosoro -d sorosoro --clean --if-exists --no-owner < ~/backups/shinamono-<日付>.dump
+docker compose -f compose.prod.yaml stop api
+docker compose -f compose.prod.yaml exec -T db pg_restore -U sorosoro -d sorosoro --single-transaction --clean --if-exists --no-owner < ~/backups/shinamono-<日付>.dump
+docker compose -f compose.prod.yaml start api
 ```
 
+- 戻している間にお店の人が書き込まないよう、先に api を止める。`--single-transaction` は、途中で失敗したときに半分だけ戻った状態にならず、元のままになるようにする指定。戻したあとで api をもう一度動かす。
 - 今のデータは、書き出しの時点のものに置き換わる（`--clean` で一度消してから入れる）。
 - 確かめ方：画面にログインして、商品が戻っている。
 
@@ -371,7 +382,7 @@ docker compose -f compose.prod.yaml exec -T db pg_restore -U sorosoro -d sorosor
 | データベースに外から届かない | PC の PowerShell で `Test-NetConnection shinamono.mise-register.com -Port 5432` | 失敗する（`TcpTestSucceeded : False`） |
 | API に外から直接届かない | `Test-NetConnection shinamono.mise-register.com -Port 8080` | 失敗する（`TcpTestSucceeded : False`） |
 | ログインなしでは API が使えない | PowerShell で `curl.exe -i https://shinamono.mise-register.com/api/products` | `401`。本文に `UNAUTHORIZED` |
-| ログインしても、お店が無い人は入れない | お店を登録していないユーザーでログインする | 「このアカウントにはお店が登録されていません」（403） |
+| ログインしても、お店が無い人は入れない | お店を登録していないユーザーでログインする（確かめ用の 2 人目のユーザーを、手順 1-4 の要領で作る。手順 6 の登録はしない） | 「このアカウントにはお店が登録されていません」（403） |
 
 - 費用：無料。
 - 試しに入れた商品は、確かめたあとで販売終了にする（削除の機能は無い）か、必要なら最初に戻す（手順 7-3 の 1 で、試す前の書き出しから戻す）。**本物のお店の商品を入れる前に済ませる。**
@@ -388,11 +399,13 @@ docker compose -f compose.prod.yaml exec -T db pg_restore -U sorosoro -d sorosor
 
 ```bash
 cd ~/shinamono
-rm -rf web                                   # 古い画面のファイルを消す（.env.prod は消さない）
-tar -xzf ~/shinamono-<日時>.tar.gz -C ~/shinamono
+tar -xzf ~/shinamono-<日時>.tar.gz -C ~/shinamono   # web フォルダーは消さずに、上書きで展開する
 docker compose -f compose.prod.yaml up -d --build
+docker compose -f compose.prod.yaml restart caddy
 ```
 
+- **`web` フォルダーを `rm -rf` で消さない。** Caddy は `./web` をそのまま見ているので、フォルダーを消して作り直すと、Caddy が古い（空の）フォルダーを見たままになり、全部のアドレスが 404 になる。展開は上書きでよい（フォルダーは残る）。
+- 最後の `restart caddy` は、画面のファイルや `Caddyfile` の変更を Caddy に読み直させるために毎回行う（`up -d --build` は api だけを作り直すため）。
 - **毎回同じフォルダーに展開する。`.env.prod` は置いたまま。** 古い tar.gz は、確かめたあとで `rm ~/shinamono-<古い日時>.tar.gz` で消す（ディスクの節約）。
 - 費用：無料。
 - 確かめ方：手順 8 の表のうち、「https で開く」と「ログイン → 追加 → ログアウト」を行う。

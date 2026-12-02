@@ -28,7 +28,7 @@ export async function api<T>(method: string, path: string, body?: unknown): Prom
     return {
       ok: false,
       status: 0,
-      error: { code: 'NETWORK', message: 'サーバーにつながりません。API サーバー（go run .）が動いているか確かめてください' },
+      error: { code: 'NETWORK', message: 'サーバーにつながりません。通信を確かめて、もう一度押してください' },
     };
   }
   let json: unknown = null;
