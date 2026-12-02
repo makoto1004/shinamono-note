@@ -279,6 +279,27 @@ try {
   await item('CF-003').waitFor();
   check('再読み込みしてもデータが残る', (await item('CF-003').innerText()).includes('300g') && (await item('CF-001').locator('.stock-number').innerText()) === '22');
 
+  // 6g2. 履歴の［もっと見る］（2026-12-02）：最初の読み込みを 3 件だけに見せかけて、前の記録を読み足せるか
+  const firstPage = (u) => u.pathname === '/api/stock-movements' && !u.searchParams.has('before_id');
+  let allCount = 0;
+  await page.route(firstPage, async (route) => {
+    const res = await route.fetch();
+    const j = await res.json();
+    allCount = j.items.length;
+    const items = j.items.slice(0, 3);
+    await route.fulfill({ response: res, json: { ...j, items, next_before_id: items[2].id } });
+  });
+  await login(page);
+  await go(page, '/history');
+  check('前の記録があると［もっと見る］が出る', await page.getByRole('button', { name: /もっと見る/ }).isVisible());
+  check('最初は 3 件だけ', (await page.locator('.history-item').count()) === 3);
+  await page.unroute(firstPage);
+  await page.getByRole('button', { name: /もっと見る/ }).click();
+  await page.waitForTimeout(800);
+  const afterMore = await page.locator('.history-item').count();
+  check('［もっと見る］で前の記録が足され、全部そろう', afterMore === allCount && allCount > 3, `${afterMore}/${allCount}`);
+  check('全部読んだら［もっと見る］が消える', (await page.getByRole('button', { name: /もっと見る/ }).count()) === 0);
+
   // 6h. サーバーにつながらないとき、理由が出て、入力は消えない
   await go(page, '/products/new');
   // 画面のプログラム（/src/api/…）は止めず、API への通信だけを止める

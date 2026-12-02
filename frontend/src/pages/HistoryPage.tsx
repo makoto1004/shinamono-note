@@ -1,5 +1,7 @@
 // 在庫の履歴（F5）。新しい順に、日付ごとにまとめて表示する。
 // 間違えた記録は［訂正］から S8 記録の訂正を開く（R7。2026-11-28 変更）
+// 最初は新しい MOVEMENT_LIMIT 件。それより前は［もっと見る］で読み足す（2026-12-02）
+import { useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { canCorrect, KIND_LABEL, MOVEMENT_LIMIT, useStore, type Movement } from '../store';
 import { EmptyState } from '../components/Illust';
@@ -14,8 +16,18 @@ function dayLabel(d: string): string {
 }
 
 export default function HistoryPage() {
-  const { products, movements } = useStore();
+  const { products, movements, hasMoreMovements, loadMoreMovements } = useStore();
   const [params, setParams] = useSearchParams();
+  const [loadingMore, setLoadingMore] = useState(false);
+  const [moreError, setMoreError] = useState('');
+
+  async function onMore() {
+    setLoadingMore(true);
+    setMoreError('');
+    const err = await loadMoreMovements();
+    setLoadingMore(false);
+    if (err) setMoreError(err);
+  }
   const productId = params.get('product') ?? '';
 
   const rows = movements
@@ -49,11 +61,7 @@ export default function HistoryPage() {
         </select>
       </div>
 
-      {movements.length >= MOVEMENT_LIMIT && (
-        <p className="notice" role="note">お店全体の新しい {MOVEMENT_LIMIT} 件だけを表示しています。それより前の記録は、ここには出ません。</p>
-      )}
-
-      {days.length === 0 ? (
+      {days.length === 0 && !hasMoreMovements ? (
         <EmptyState>まだ記録がありません。入荷や出荷を記録すると、ここに並びます。</EmptyState>
       ) : (
         days.map((day) => {
@@ -91,6 +99,17 @@ export default function HistoryPage() {
             </section>
           );
         })
+      )}
+
+      {hasMoreMovements && (
+        <div className="history-more">
+          {/* 一番下の日は、前の記録を読み足すと合計が増えることがある */}
+          <p className="hint">ここより前の記録もあります。一番下の日の合計は、読み足すと変わることがあります。</p>
+          <button type="button" className="button ghost" onClick={onMore} disabled={loadingMore}>
+            {loadingMore ? '読み込み中…' : `もっと見る（前の ${MOVEMENT_LIMIT} 件）`}
+          </button>
+          {moreError && <p className="error" role="alert">{moreError}</p>}
+        </div>
       )}
     </section>
   );

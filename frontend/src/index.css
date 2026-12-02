@@ -154,6 +154,8 @@ input, select { font: inherit; color: var(--ink); background: var(--surface); bo
 .stepper button:disabled, .segmented button:disabled { opacity: 0.4; cursor: not-allowed; }
 .stepper input { text-align: center; font-size: 1.3rem; font-weight: 700; min-height: 52px; font-variant-numeric: tabular-nums; }
 .notice { background: var(--warn-soft); color: var(--warn); border-radius: var(--radius); padding: 10px 14px; font-weight: 700; }
+/* 履歴の［もっと見る］（2026-12-02） */
+.history-more { display: flex; flex-direction: column; align-items: center; gap: 8px; margin: 20px 0 8px; text-align: center; }
 
 /* 履歴 */
 .history-item { background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); padding: 10px 14px; display: flex; flex-wrap: wrap; gap: 4px 12px; align-items: baseline; }

@@ -181,6 +181,10 @@ function productBody(input: ProductInput) {
 type StoreValue = {
   products: Product[];
   movements: Movement[];
+  // 読み込んだ記録より前がまだあるか（履歴の［もっと見る］を出すか。2026-12-02）
+  hasMoreMovements: boolean;
+  // 前の MOVEMENT_LIMIT 件を読み足す。失敗したら理由の文を返す（成功は null）
+  loadMoreMovements: () => Promise<string | null>;
   // 最初の読み込み中か・読み込みのエラー
   loading: boolean;
   loadError: string;
@@ -220,6 +224,8 @@ const StoreContext = createContext<StoreValue | null>(null);
 export function StoreProvider({ children }: { children: ReactNode }) {
   const [products, setProducts] = useState<Product[]>([]);
   const [movements, setMovements] = useState<Movement[]>([]);
+  // 次に読み足すときの before_id（API の next_before_id。null ならもう前はない）
+  const [nextBeforeId, setNextBeforeId] = useState<number | null>(null);
   const [loading, setLoading] = useState(false);
   const [loadError, setLoadError] = useState('');
   const [loggedIn, setLoggedIn] = useState(false);
@@ -228,7 +234,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   const reload = useCallback(async () => {
     const [p, m] = await Promise.all([
       api<{ items: ApiProduct[] }>('GET', '/api/products?include_ended=true'),
-      api<{ items: ApiMovement[] }>('GET', `/api/stock-movements?limit=${MOVEMENT_LIMIT}`),
+      api<{ items: ApiMovement[]; next_before_id: number | null }>('GET', `/api/stock-movements?limit=${MOVEMENT_LIMIT}`),
     ]);
     if (!p.ok || !m.ok) {
       const error = !p.ok ? p.error : !m.ok ? m.error : null;
@@ -239,7 +245,9 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     setLoadError('');
     setSessionExpired(false);
     setProducts(p.data.items.map(toProduct));
+    // 読み込み直すと、読み足した古い記録はいったん外れて、新しい MOVEMENT_LIMIT 件からになる
     setMovements(m.data.items.map(toMovement));
+    setNextBeforeId(m.data.next_before_id ?? null);
   }, []);
 
   // 書き込みが 401（ログインの期限切れ）だったら、Layout のお知らせに［ログインし直す］を出す。
@@ -261,6 +269,21 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   const value: StoreValue = {
     products,
     movements,
+    hasMoreMovements: nextBeforeId !== null,
+    async loadMoreMovements() {
+      if (nextBeforeId === null) return null;
+      const r = await api<{ items: ApiMovement[]; next_before_id: number | null }>(
+        'GET', `/api/stock-movements?limit=${MOVEMENT_LIMIT}&before_id=${nextBeforeId}`);
+      noteUnauthorized(r);
+      if (!r.ok) return r.error.message;
+      // 同じ記録が 2 回入らないよう、id で重ねない
+      setMovements((cur) => {
+        const seen = new Set(cur.map((x) => x.id));
+        return [...cur, ...r.data.items.map(toMovement).filter((x) => !seen.has(x.id))];
+      });
+      setNextBeforeId(r.data.next_before_id ?? null);
+      return null;
+    },
     loading,
     loadError,
     sessionExpired,
@@ -279,6 +302,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       setLoadError('');
       setProducts([]);
       setMovements([]);
+      setNextBeforeId(null);
       // cognito なら Cognito のセッションも終わらせる（戻り先は /）。dev は呼んだ側（Layout）が / へ移す
       if (authConfig.mode === 'cognito') globalThis.location.assign(buildLogoutUrl(authConfig));
     },
