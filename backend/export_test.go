@@ -4,8 +4,10 @@ package main
 
 import (
 	"encoding/csv"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"strings"
 	"testing"
 )
@@ -119,5 +121,149 @@ func TestExportProducts_ほかのお店は出ない(t *testing.T) {
 	rows := readCSV(t, doRequest(t, http.MethodGet, "/api/exports/products.csv", ""))
 	if len(rows) != 2 || rows[1][0] != "A" {
 		t.Errorf("うちの商品だけのはず：%q", rows)
+	}
+}
+
+// 記録した日時を、日本時間の決まった日時にずらす（テストのためだけ）
+func setCreated(t *testing.T, id int64, jst string) {
+	t.Helper()
+	tx, _ := testDB.Begin()
+	defer tx.Rollback()
+	tx.Exec(`ALTER TABLE stock_movements DISABLE TRIGGER stock_movements_no_update_delete`)
+	if _, err := tx.Exec(`UPDATE stock_movements SET created_at = ($1::timestamp AT TIME ZONE 'Asia/Tokyo'), occurred_at = ($1::timestamp AT TIME ZONE 'Asia/Tokyo') WHERE id = $2`, jst, id); err != nil {
+		t.Fatal(err)
+	}
+	tx.Exec(`ALTER TABLE stock_movements ENABLE TRIGGER stock_movements_no_update_delete`)
+	tx.Commit()
+}
+
+func TestExportSales_画面と同じ数字(t *testing.T) {
+	clearProducts(t)
+	a := createProduct(t, `{"code":"A","name":"豆","initial_stock":50,"reorder_point":1,"cost_price":600,"sale_price":1200}`)
+	b := createProduct(t, `{"code":"B","name":"茶, 緑","initial_stock":50,"reorder_point":1,"cost_price":300}`) // 売値なし
+	_, m1 := postMovement(t, fmt.Sprintf(`{"product_id":%d,"kind":"out","quantity":6}`, a.ID))
+	_, m2 := postMovement(t, fmt.Sprintf(`{"product_id":%d,"kind":"out","quantity":4}`, b.ID))
+	setOccurred(t, m1.Movement.ID, "2026-11-10 12:00")
+	setOccurred(t, m2.Movement.ID, "2026-11-11 12:00")
+
+	want := getSales(t, "2026-11")
+	rec := doRequest(t, http.MethodGet, "/api/exports/sales.csv?month=2026-11", "")
+	if rec.Code != http.StatusOK {
+		t.Fatalf("書き出せません：%d %s", rec.Code, rec.Body.String())
+	}
+	if cd := rec.Header().Get("Content-Disposition"); !strings.Contains(cd, "filename*=UTF-8''"+url.PathEscape("売上_2026年11月.csv")) {
+		t.Errorf("Content-Disposition = %q", cd)
+	}
+	rows := readCSV(t, rec)
+	if strings.Join(rows[0], ",") != "月,商品コード,商品名,販売数,売上,仕入れの合計,粗利" {
+		t.Errorf("見出し：%q", rows[0])
+	}
+	if len(rows) != len(want.Items)+1 || len(want.Items) != 2 {
+		t.Fatalf("行の数：%d、画面は %d", len(rows), len(want.Items))
+	}
+	for i, it := range want.Items {
+		row := rows[i+1]
+		got := strings.Join(row[1:], "|")
+		exp := strings.Join([]string{it.ProductCode, row[2], fmt.Sprint(it.Quantity), opt(it.Sales), opt(it.Cost), opt(it.GrossProfit)}, "|")
+		if row[0] != "2026-11" || got != exp {
+			t.Errorf("%d 行目が画面と違います：%q、画面 %+v", i+1, row, it)
+		}
+	}
+	if rows[2][2] != "茶, 緑" || rows[2][4] != "" || rows[2][6] != "" || rows[2][5] != "1200" {
+		t.Errorf("売値なしの行：%q", rows[2])
+	}
+}
+
+func opt(p *int64) string {
+	if p == nil {
+		return ""
+	}
+	return fmt.Sprint(*p)
+}
+
+func TestExportMovements(t *testing.T) {
+	clearProducts(t)
+	a := createProduct(t, `{"code":"A","name":"豆","initial_stock":20,"reorder_point":1}`)
+	_, in := postMovement(t, fmt.Sprintf(`{"product_id":%d,"kind":"in","quantity":5,"note":"=1+1"}`, a.ID))
+	_, out := postMovement(t, fmt.Sprintf(`{"product_id":%d,"kind":"out","quantity":3}`, a.ID))
+	_, wrong := postMovement(t, fmt.Sprintf(`{"product_id":%d,"kind":"out","quantity":9}`, a.ID))
+	_, fix := postCorrect(t, wrong.Movement.ID, fmt.Sprintf(`{"cancel_only":false,"product_id":%d,"kind":"out","quantity":2}`, a.ID))
+	_, edge := postMovement(t, fmt.Sprintf(`{"product_id":%d,"kind":"in","quantity":1}`, a.ID))
+	_, dec := postMovement(t, fmt.Sprintf(`{"product_id":%d,"kind":"in","quantity":1}`, a.ID))
+	setCreated(t, in.Movement.ID, "2026-11-12 18:30")
+	setCreated(t, out.Movement.ID, "2026-11-13 09:00")
+	setCreated(t, wrong.Movement.ID, "2026-11-14 10:00")
+	setCreated(t, fix.Reversal.ID, "2026-11-14 10:05")
+	setCreated(t, fix.Replacement.ID, "2026-11-14 10:05")
+	setCreated(t, edge.Movement.ID, "2026-11-30 23:59")
+	setCreated(t, dec.Movement.ID, "2026-12-01 00:30")
+
+	rec := doRequest(t, http.MethodGet, "/api/exports/movements.csv?month=2026-11", "")
+	if rec.Code != http.StatusOK {
+		t.Fatalf("書き出せません：%d %s", rec.Code, rec.Body.String())
+	}
+	if cd := rec.Header().Get("Content-Disposition"); !strings.Contains(cd, "filename*=UTF-8''"+url.PathEscape("入出荷_2026年11月.csv")) {
+		t.Errorf("Content-Disposition = %q", cd)
+	}
+	rows := readCSV(t, rec)
+	if strings.Join(rows[0], ",") != "記録した日時,営業日,種類,商品コード,商品名,数,記録後の在庫,訂正,メモ" {
+		t.Errorf("見出し：%q", rows[0])
+	}
+	// 登録（今日）と 12/1 0:30 の記録は 11 月に入らない
+	if len(rows) != 7 {
+		t.Fatalf("行の数（見出し＋6）：%d %q", len(rows), rows)
+	}
+	r := rows[1:]
+	if strings.Join(r[0], "|") != "2026-11-12 18:30||入荷|A|豆|5|25||'=1+1" {
+		t.Errorf("入荷の行：%q", r[0])
+	}
+	if r[1][2] != "出荷" || r[1][5] != "-3" || r[1][6] != "22" {
+		t.Errorf("出荷の行：%q", r[1])
+	}
+	if r[2][5] != "-9" || r[2][7] != "訂正済み" {
+		t.Errorf("訂正された行：%q", r[2])
+	}
+	marks := r[3][7] + "/" + r[4][7]
+	if marks != "訂正の取り消し/訂正後" && marks != "訂正後/訂正の取り消し" {
+		t.Errorf("訂正の印：%q %q", r[3], r[4])
+	}
+	if r[5][0] != "2026-11-30 23:59" {
+		t.Errorf("月の終わりの行：%q", r[5])
+	}
+}
+
+func TestExport_記録のない月は見出しだけ(t *testing.T) {
+	clearProducts(t)
+	for _, path := range []string{"/api/exports/sales.csv?month=2001-01", "/api/exports/movements.csv?month=2001-01"} {
+		rec := doRequest(t, http.MethodGet, path, "")
+		if rec.Code != http.StatusOK {
+			t.Fatalf("%s：%d %s", path, rec.Code, rec.Body.String())
+		}
+		if rows := readCSV(t, rec); len(rows) != 1 {
+			t.Errorf("%s：見出しだけのはず %q", path, rows)
+		}
+	}
+}
+
+func TestExport_月の形がちがう(t *testing.T) {
+	for _, base := range []string{"/api/exports/sales.csv", "/api/exports/movements.csv"} {
+		for _, q := range []string{"", "?month=", "?month=2026-13", "?month=1999-12"} {
+			rec := doRequest(t, http.MethodGet, base+q, "")
+			if rec.Code != http.StatusUnprocessableEntity || !strings.Contains(rec.Body.String(), "月は 2026-11 の形で指定してください") {
+				t.Errorf("%s%s：%d %s", base, q, rec.Code, rec.Body.String())
+			}
+		}
+	}
+}
+
+func TestExportMovements_ほかのお店は出ない(t *testing.T) {
+	clearProducts(t)
+	var pid, mid int64
+	testDB.QueryRow(`INSERT INTO products (shop_id, code, name, stock, reorder_point) VALUES ($1, 'X', 'となり', 5, 1) RETURNING id`, otherShopID).Scan(&pid)
+	testDB.QueryRow(`INSERT INTO stock_movements (shop_id, product_id, kind, quantity, stock_after, created_by) VALUES ($1, $2, 'out', 1, 4, $3) RETURNING id`, otherShopID, pid, testUserSub).Scan(&mid)
+	setCreated(t, mid, "2026-11-05 12:00")
+	rows := readCSV(t, doRequest(t, http.MethodGet, "/api/exports/movements.csv?month=2026-11", ""))
+	if len(rows) != 1 {
+		t.Errorf("となりのお店の記録が出ています：%q", rows)
 	}
 }

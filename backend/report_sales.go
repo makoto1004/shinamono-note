@@ -4,6 +4,7 @@ package main
 // 表は足さず、出荷の記録と商品の今の売値・仕入れ価格から計算する（business-rules.md 4-4）
 
 import (
+	"context"
 	"database/sql"
 	"net/http"
 	"regexp"
@@ -83,20 +84,28 @@ func (h *movementHandler) sales(w http.ResponseWriter, r *http.Request) {
 		writeValidation(w, map[string]string{"month": "月は 2026-11 の形で指定してください"})
 		return
 	}
-	rows, err := h.db.QueryContext(r.Context(), salesSQL, identityFrom(r).ShopID, month)
+	rep, err := querySales(r.Context(), h.db, identityFrom(r).ShopID, month)
 	if err != nil {
 		writeInternal(w, r, err)
 		return
 	}
+	writeJSON(w, http.StatusOK, rep)
+}
+
+// 月の売上・粗利を集める（画面 S9 と CSV の書き出しで同じ計算を使う。2026-12-02 切り出し）
+func querySales(ctx context.Context, db *sql.DB, shopID int64, month string) (salesReportJSON, error) {
+	rep := salesReportJSON{Month: month, Items: []salesItemJSON{}}
+	rows, err := db.QueryContext(ctx, salesSQL, shopID, month)
+	if err != nil {
+		return rep, err
+	}
 	defer rows.Close()
 
-	rep := salesReportJSON{Month: month, Items: []salesItemJSON{}}
 	for rows.Next() {
 		var it salesItemJSON
 		var sales, cost sql.NullInt64
 		if err := rows.Scan(&it.ProductID, &it.ProductCode, &it.ProductName, &it.Quantity, &sales, &cost); err != nil {
-			writeInternal(w, r, err)
-			return
+			return rep, err
 		}
 		if sales.Valid {
 			it.Sales = &sales.Int64
@@ -118,9 +127,5 @@ func (h *movementHandler) sales(w http.ResponseWriter, r *http.Request) {
 		}
 		rep.Items = append(rep.Items, it)
 	}
-	if err := rows.Err(); err != nil {
-		writeInternal(w, r, err)
-		return
-	}
-	writeJSON(w, http.StatusOK, rep)
+	return rep, rows.Err()
 }
