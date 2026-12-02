@@ -200,8 +200,11 @@ try {
   await page.waitForURL(`${BASE}/products`);
   await go(page, '/sales');
   // 今月（見本の出荷もまとめて出荷も今月に入る。今日の日付に左右されない）
-  const now = new Date();
-  const thisMonth = `${now.getFullYear()}年${now.getMonth() + 1}月`;
+  // SQL の見本と同じ日本時間で今月を決める
+  const ymd = Object.fromEntries(
+    new Intl.DateTimeFormat('ja-JP', { timeZone: 'Asia/Tokyo', year: 'numeric', month: 'numeric' }).formatToParts(new Date()).map((p) => [p.type, p.value]),
+  );
+  const thisMonth = `${ymd.year}年${ymd.month}月`;
   for (let i = 0; i < 36 && !(await page.locator('.month-label').innerText()).includes(thisMonth); i++) {
     await page.getByRole('button', { name: '前の月' }).click();
     await page.waitForTimeout(200);
@@ -213,12 +216,32 @@ try {
   check('CF-001 の販売数 9・売上 12,636 円・粗利 5,616 円', rowText.includes('12,636円') && rowText.includes('5,616円'), rowText);
   check('売値が未入力の商品の注記', await page.getByText(/売値が未入力の商品が \d+ 件/).isVisible());
   check('次の月（未来）へ進める', !(await page.getByRole('button', { name: '次の月' }).isDisabled()) || (await page.locator('.month-label').innerText()).includes(thisMonth));
-  for (let i = 0; i < 4; i++) await page.getByRole('button', { name: '前の月' }).click();
+  // 見本の出荷（2026 年 10 月以降）より前の月まで戻る。何年後に動かしても、見本のある月に当たらない
+  for (let i = 0; i < 240 && !(await page.locator('.month-label').innerText()).includes('2026年8月'); i++) {
+    await page.getByRole('button', { name: '前の月' }).click();
+  }
   await page.getByText('この月の出荷はまだありません').waitFor();
   check('出荷のない月は「この月の出荷はまだありません」', true);
 
+  // 6e2. 書き込みが 401（ログインの期限切れ）：移らず、入力を残したまま［ログインし直す］が出る
+  await go(page, '/products/new');
+  await page.locator('#name').fill('期限切れの確かめ');
+  await page.locator('#code').fill('ZZ-401');
+  await page.locator('#stock').fill('1');
+  await page.locator('#reorderPoint').fill('1');
+  await page.route('**/api/products', (route) => (route.request().method() === 'POST' ? route.fulfill({ status: 401, contentType: 'application/json', body: '{}' }) : route.continue()));
+  await page.getByRole('button', { name: '登録する' }).click();
+  await page.getByRole('button', { name: 'ログインし直す' }).waitFor();
+  check('401 で［ログインし直す］が出る', true);
+  check('401 のお知らせの文', await page.getByText('ログインの期限が切れました。もう一度ログインしてください').first().isVisible());
+  check('401 でも画面は移らず、入力が残る', page.url() === `${BASE}/products/new` && (await page.locator('#name').inputValue()) === '期限切れの確かめ');
+  await page.unroute('**/api/products');
+  await page.getByRole('button', { name: 'ログインし直す' }).click();
+  await page.getByRole('button', { name: 'ログインし直す' }).waitFor({ state: 'detached' });
+  check('［ログインし直す］で読み直され、知らせが消える', (await page.locator('.error-summary').count()) === 0 || !(await page.getByRole('button', { name: 'ログインし直す' }).isVisible()));
+
   // 6f. 登録・編集・販売終了・再開が、API を通して保存される
-  const item = (text) => page.locator('.product', { hasText: text });
+  const item =(text) => page.locator('.product', { hasText: text });
   await go(page, '/products/new');
   await page.locator('#name').fill('深煎りコーヒー豆 200g');
   await page.locator('#code').fill('CF-001');

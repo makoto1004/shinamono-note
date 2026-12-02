@@ -50,7 +50,7 @@ export default function Layout() {
         {/* 一度も読み込めていないときは中身を出さない（「まだ商品がありません」と見まちがえないように） */}
         {loading ? (
           <p className="lead" role="status">読み込んでいます…</p>
-        ) : loadError && products.length === 0 ? null : (
+        ) : loadError && !sessionExpired && products.length === 0 ? null : (
           <Outlet />
         )}
       </main>

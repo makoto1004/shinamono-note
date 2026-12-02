@@ -3,7 +3,7 @@
 // 業務ルール（R1〜R10）の最終の判定は API が行う。画面でも先に確かめて、すぐに理由を出す。
 // ログインは、本番は AWS Cognito（VITE_AUTH_MODE=cognito）、開発用は押すだけ（dev）
 import { createContext, useCallback, useContext, useState, type ReactNode } from 'react';
-import { api, type ApiError, type ApiMovement, type ApiProduct } from './api/client';
+import { api, type ApiError, type ApiResult, type ApiMovement, type ApiProduct } from './api/client';
 import { authConfigFromEnv, buildLogoutUrl, clearToken, startLogin } from './auth/auth.ts';
 
 // ログインの設定。import.meta.env はここだけで読み、auth.ts には引数で渡す
@@ -242,6 +242,15 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     setMovements(m.data.items.map(toMovement));
   }, []);
 
+  // 書き込みが 401（ログインの期限切れ）だったら、Layout のお知らせに［ログインし直す］を出す。
+  // 画面は移らず、フォームの入力もそのまま残る
+  function noteUnauthorized(r: ApiResult<unknown>) {
+    if (!r.ok && r.error.code === 'UNAUTHORIZED') {
+      setLoadError(r.error.message);
+      setSessionExpired(true);
+    }
+  }
+
   // ログインしたら、商品と記録を読み込む
   function signedIn() {
     setLoading(true);
@@ -277,6 +286,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       const errors = validateProduct(input, products, null, true);
       if (Object.keys(errors).length) return { ok: false, errors };
       const r = await api<ApiProduct>('POST', '/api/products', { ...productBody(input), initial_stock: parseCount(input.stock) });
+      noteUnauthorized(r);
       if (!r.ok) return { ok: false, errors: toFieldErrors(r.error) };
       await reload();
       return { ok: true, id: r.data.id };
@@ -286,6 +296,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       const errors = validateProduct(input, products, id, false);
       if (Object.keys(errors).length) return { ok: false, errors };
       const r = await api<ApiProduct>('PATCH', `/api/products/${id}`, productBody(input));
+      noteUnauthorized(r);
       if (!r.ok) return { ok: false, errors: toFieldErrors(r.error) };
       await reload();
       return { ok: true, id };
@@ -293,17 +304,20 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     // 削除はせず、販売終了にする（R5）
     async discontinueProduct(id) {
       const r = await api<ApiProduct>('PATCH', `/api/products/${id}/status`, { status: 'ended' });
+      noteUnauthorized(r);
       await reload();
       return r.ok ? null : r.error.message;
     },
     async resumeProduct(id) {
       const r = await api<ApiProduct>('PATCH', `/api/products/${id}/status`, { status: 'active' });
+      noteUnauthorized(r);
       await reload();
       return r.ok ? null : r.error.message;
     },
     // 発注済みの印を付ける／外す（R9）。販売終了の商品には付けられない（API が 409）
     async setOrdered(id, on) {
       const r = await api<ApiProduct>('PATCH', `/api/products/${id}/order`, { ordered: on });
+      noteUnauthorized(r);
       await reload();
       return r.ok ? null : r.error.message;
     },
@@ -321,6 +335,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
         quantity,
         note: note.trim() || null,
       });
+      noteUnauthorized(r);
       if (!r.ok) {
         if (r.error.code === 'PRODUCT_ENDED' || r.error.code === 'NOT_FOUND') return { ok: false, errors: { productId: r.error.message } };
         const errors = toFieldErrors(r.error);
@@ -343,6 +358,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       body.note = input.note.trim() || null;
       const r = await api('POST', `/api/stock-movements/${originalId}/correct`, body);
       await reload(); // 失敗しても、ほかの端末で変わった在庫を見せるため
+      noteUnauthorized(r);
       if (!r.ok) {
         const errors = toFieldErrors(r.error);
         // 理由の文（在庫が足りない・直す所がないなど）は、画面の上にそのまま出す
@@ -364,6 +380,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
         lines: c.lines.map((l) => ({ product_id: l.product.id, quantity: l.quantity })),
       });
       await reload();
+      noteUnauthorized(r);
       if (!r.ok) {
         const rowErrors: Record<number, string> = {};
         for (const [key, text] of Object.entries(r.error.fields ?? {})) {
