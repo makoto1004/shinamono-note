@@ -391,6 +391,29 @@ paths:
         '403': { $ref: '#/components/responses/NoShop' }
         '422': { $ref: '#/components/responses/ValidationError' }
 
+  /api/exports/products.csv:
+    get:
+      tags: [書き出し]
+      summary: 在庫を CSV で書き出す（S2。2026-12-02 追加）
+      description: |
+        1 行 1 商品。販売終了も含め、商品コード順。合計の行・バーコードの列は入れない。
+        列：商品コード,商品名,在庫,発注点,在庫が少ない,仕入れ先,仕入れ価格,売値,在庫の金額,状態,発注。
+        先頭に BOM、改行は CRLF。金額は記号・カンマなし、値がなければ空の欄。
+        文字の欄が = + - @ タブ CR で始まるときは先頭に ' を付ける（Excel で式として動かないように）。
+        ファイル名は Content-Disposition の filename*（例：在庫_2026-12-02.csv。日本時間の今日）。
+      responses:
+        '200':
+          description: CSV
+          headers:
+            Content-Disposition:
+              schema: { type: string }
+              description: attachment; filename="export.csv"; filename*=UTF-8''<日本語の名前を % で表したもの>
+          content:
+            text/csv:
+              schema: { type: string }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/NoShop' }
+
   /api/stock-movements/bulk:
     post:
       tags: [在庫の記録]

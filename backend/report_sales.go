@@ -7,7 +7,6 @@ import (
 	"database/sql"
 	"net/http"
 	"regexp"
-	"time"
 )
 
 type salesItemJSON struct {
@@ -80,7 +79,7 @@ const salesSQL = `
 func (h *movementHandler) sales(w http.ResponseWriter, r *http.Request) {
 	month := r.URL.Query().Get("month")
 	// 形と、年の範囲（2000〜2100 年）を確かめる（点検の指摘 5）
-	if t, err := time.Parse("2006-01", month); !monthPattern.MatchString(month) || err != nil || t.Year() < 2000 || t.Year() > 2100 {
+	if !validMonth(month) {
 		writeValidation(w, map[string]string{"month": "月は 2026-11 の形で指定してください"})
 		return
 	}

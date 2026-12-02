@@ -111,6 +111,7 @@ func newHandler(db *sql.DB, cfg config, a authenticator, shop shopResolver) http
 	mux.HandleFunc("GET /api/stock-movements/{id}", m.get)
 	mux.HandleFunc("POST /api/stock-movements/{id}/correct", m.correct)
 	mux.HandleFunc("GET /api/reports/sales", m.sales)
+	mux.HandleFunc("GET /api/exports/products.csv", p.exportCSV)
 	api := requireIdentity(a, shop, mux)
 	// /api/me だけは、お店を引かずに通行証だけ確かめる
 	root := http.NewServeMux()
