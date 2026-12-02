@@ -57,6 +57,7 @@ function Copy-Lf($from, $to) {
     [System.IO.File]::WriteAllText($to, $text, (New-Object System.Text.UTF8Encoding($false)))
 }
 Copy-Lf (Join-Path $deploy 'backup.sh') (Join-Path $stage 'backup.sh')
+Copy-Lf (Join-Path $deploy '.dockerignore') (Join-Path $stage '.dockerignore')
 Copy-Lf (Join-Path $deploy 'Caddyfile') (Join-Path $stage 'Caddyfile')
 Copy-Lf (Join-Path $deploy 'compose.prod.yaml') (Join-Path $stage 'compose.prod.yaml')
 Copy-Lf (Join-Path $backend 'Dockerfile') (Join-Path $stage 'backend.Dockerfile')
@@ -66,7 +67,7 @@ foreach ($m in '0001_init.sql', '0002_feedback.sql') {
 
 # --- tar.gz にまとめる ---
 $archive = Join-Path $out "shinamono-$stamp.tar.gz"
-tar -czf $archive -C $stage api web compose.prod.yaml Caddyfile backend.Dockerfile migrations backup.sh
+& "$env:SystemRoot\System32\tar.exe" -czf $archive -C $stage api web compose.prod.yaml Caddyfile backend.Dockerfile migrations backup.sh .dockerignore
 if ($LASTEXITCODE -ne 0) { throw "tar に失敗しました" }
 Remove-Item $stage -Recurse -Force
 

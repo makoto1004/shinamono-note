@@ -1,6 +1,8 @@
 # 本番（Lightsail）用の compose。tar.gz を展開した直下に置いて使う。
 # 起動：docker compose -f compose.prod.yaml up -d --build
 # 同じ階層に .env.prod（パスワードなど。Git に入れない）が要る。.env.prod.example を見本にする
+# 展開するフォルダーが変わってもボリューム・コンテナの名前が変わらないよう、名前を固定する
+name: shinamono
 services:
   db:
     image: postgres:17

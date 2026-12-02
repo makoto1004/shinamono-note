@@ -1,0 +1,3 @@
+# Docker のビルドには api だけを送る（.env.prod・web・migrations などは送らない）
+*
+!api
