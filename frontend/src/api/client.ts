@@ -1,6 +1,8 @@
 // Go の API を呼ぶところ。開発中は Vite の中継（vite.config.ts の proxy）で /api を 127.0.0.1:8080 に渡す
 // 返事は「成功（data）」か「失敗（error）」のどちらかにそろえて返す（例外は投げない）
 
+import { getAccessToken } from '../auth/auth.ts';
+
 export type ApiError = {
   code: string;
   message: string;
@@ -12,10 +14,14 @@ export type ApiResult<T> = { ok: true; data: T } | { ok: false; status: number; 
 
 export async function api<T>(method: string, path: string, body?: unknown): Promise<ApiResult<T>> {
   let res: Response;
+  const headers: Record<string, string> = {};
+  if (body !== undefined) headers['Content-Type'] = 'application/json';
+  const token = getAccessToken();
+  if (token) headers['Authorization'] = `Bearer ${token}`;
   try {
     res = await fetch(path, {
       method,
-      headers: body === undefined ? undefined : { 'Content-Type': 'application/json' },
+      headers: Object.keys(headers).length === 0 ? undefined : headers,
       body: body === undefined ? undefined : JSON.stringify(body),
     });
   } catch {
@@ -32,6 +38,14 @@ export async function api<T>(method: string, path: string, body?: unknown): Prom
     // 返事が JSON でない（サーバーが止まっていて中継がエラーを返したときなど）
   }
   if (res.ok) return { ok: true, data: json as T };
+  // 通行証の期限切れなど。ここでは移らず、呼んだ側（Task 4）がログインへ案内する
+  if (res.status === 401) {
+    return {
+      ok: false,
+      status: 401,
+      error: { code: 'UNAUTHORIZED', message: 'ログインの期限が切れました。もう一度ログインしてください' },
+    };
+  }
   const error = (json as { error?: ApiError } | null)?.error;
   return {
     ok: false,
