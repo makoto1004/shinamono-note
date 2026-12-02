@@ -1,9 +1,13 @@
 // データ置き場。商品と在庫の記録は Go の API（PostgreSQL）から読み、書き込みも API で行う。
 // 書き込んだあとは一覧を読み直して、画面とデータベースがずれないようにする。
 // 業務ルール（R1〜R10）の最終の判定は API が行う。画面でも先に確かめて、すぐに理由を出す。
-// ログインは、AWS Cognito を付けるまでの仮（押すだけでログインできる）
+// ログインは、本番は AWS Cognito（VITE_AUTH_MODE=cognito）、開発用は押すだけ（dev）
 import { createContext, useCallback, useContext, useState, type ReactNode } from 'react';
 import { api, type ApiError, type ApiMovement, type ApiProduct } from './api/client';
+import { authConfigFromEnv, buildLogoutUrl, clearToken, startLogin } from './auth/auth.ts';
+
+// ログインの設定。import.meta.env はここだけで読み、auth.ts には引数で渡す
+export const authConfig = authConfigFromEnv(import.meta.env, globalThis.location.origin);
 
 export type Product = {
   id: number;
@@ -180,9 +184,16 @@ type StoreValue = {
   // 最初の読み込み中か・読み込みのエラー
   loading: boolean;
   loadError: string;
+  // 読み込みのエラーが「ログインの期限切れ（401）」か
+  sessionExpired: boolean;
   reload: () => Promise<void>;
   loggedIn: boolean;
+  // 開発用のログイン（押すだけ）か
+  devMode: boolean;
+  // dev なら今までどおり入る。cognito なら Cognito のログイン画面へ移る
   login: () => void;
+  // Cognito から戻ったあと（callback 成功後）に呼ぶ。ログイン済みにして、読み込む
+  signedIn: () => void;
   logout: () => void;
   addProduct: (input: ProductInput) => Promise<Result>;
   updateProduct: (id: number, input: ProductInput) => Promise<Result>;
@@ -212,6 +223,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   const [loading, setLoading] = useState(false);
   const [loadError, setLoadError] = useState('');
   const [loggedIn, setLoggedIn] = useState(false);
+  const [sessionExpired, setSessionExpired] = useState(false);
 
   const reload = useCallback(async () => {
     const [p, m] = await Promise.all([
@@ -219,31 +231,47 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       api<{ items: ApiMovement[] }>('GET', `/api/stock-movements?limit=${MOVEMENT_LIMIT}`),
     ]);
     if (!p.ok || !m.ok) {
-      setLoadError((!p.ok ? p.error : !m.ok ? m.error : null)?.message ?? '読み込めませんでした');
+      const error = !p.ok ? p.error : !m.ok ? m.error : null;
+      setLoadError(error?.message ?? '読み込めませんでした');
+      setSessionExpired(error?.code === 'UNAUTHORIZED');
       return;
     }
     setLoadError('');
+    setSessionExpired(false);
     setProducts(p.data.items.map(toProduct));
     setMovements(m.data.items.map(toMovement));
   }, []);
+
+  // ログインしたら、商品と記録を読み込む
+  function signedIn() {
+    setLoading(true);
+    setLoggedIn(true);
+    void reload().finally(() => setLoading(false));
+  }
 
   const value: StoreValue = {
     products,
     movements,
     loading,
     loadError,
+    sessionExpired,
     reload,
     loggedIn,
-    // ログインしたら、商品と記録を読み込む
+    devMode: authConfig.mode === 'dev',
     login() {
-      setLoading(true);
-      setLoggedIn(true);
-      void reload().finally(() => setLoading(false));
+      if (authConfig.mode === 'cognito') void startLogin(authConfig);
+      else signedIn();
     },
+    signedIn,
     logout() {
+      clearToken();
       setLoggedIn(false);
+      setSessionExpired(false);
+      setLoadError('');
       setProducts([]);
       setMovements([]);
+      // cognito なら Cognito のセッションも終わらせる（戻り先は /）。dev は呼んだ側（Layout）が / へ移す
+      if (authConfig.mode === 'cognito') globalThis.location.assign(buildLogoutUrl(authConfig));
     },
     async addProduct(input) {
       const errors = validateProduct(input, products, null, true);

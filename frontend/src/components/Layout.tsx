@@ -5,7 +5,7 @@ import Logo from './Logo';
 import { Flash } from './Illust';
 
 export default function Layout() {
-  const { loggedIn, logout, loading, loadError, reload, products } = useStore();
+  const { loggedIn, logout, login, loading, loadError, sessionExpired, devMode, reload, products } = useStore();
   const location = useLocation();
   const navigate = useNavigate();
   const message = (location.state as { message?: string } | null)?.message;
@@ -29,7 +29,7 @@ export default function Layout() {
           <a className="link-button" aria-disabled="true" title="試作品では移れません" onClick={(e) => e.preventDefault()} href="#">
             機器・障害へ
           </a>
-          <button type="button" className="link-button" onClick={() => { logout(); navigate('/'); }}>
+          <button type="button" className="link-button" onClick={() => { logout(); if (devMode) navigate('/'); }}>
             ログアウト
           </button>
         </div>
@@ -38,7 +38,12 @@ export default function Layout() {
         {loadError && (
           <p className="error-summary" role="alert">
             {loadError}{' '}
-            <button type="button" className="button small ghost" onClick={() => void reload()}>読み直す</button>
+            {/* 期限切れのときは、移らずにここで案内する（入力中の内容を消さないため） */}
+            {sessionExpired ? (
+              <button type="button" className="button small ghost" onClick={login}>ログインし直す</button>
+            ) : (
+              <button type="button" className="button small ghost" onClick={() => void reload()}>読み直す</button>
+            )}
           </p>
         )}
         {message && <Flash>{message}</Flash>}
@@ -49,7 +54,9 @@ export default function Layout() {
           <Outlet />
         )}
       </main>
-      <footer className="app-footer">データはこのパソコンのデータベースに保存されます（ログインは仮。AWS Cognito はこれから）。</footer>
+      <footer className="app-footer">
+        {devMode ? 'データはこのパソコンのデータベースに保存されます（ログインは仮。AWS Cognito はこれから）。' : 'データはお店のデータベースに保存されます。'}
+      </footer>
     </div>
   );
 }

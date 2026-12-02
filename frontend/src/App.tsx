@@ -1,6 +1,7 @@
 // 画面のつなぎ方（どの URL でどの画面を出すか）
 // 2026-11-28：/ はトップページ（ヘッダーに［ログイン］）、商品一覧は /products に変えた（講師の指摘 1）
 import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom';
+import AuthCallbackPage from './pages/AuthCallbackPage';
 import Layout from './components/Layout';
 import { StoreProvider } from './store';
 import BulkOutPage from './pages/BulkOutPage';
@@ -21,6 +22,8 @@ export default function App() {
           <Route path="/" element={<TopPage />} />
           {/* 前のログイン画面の URL は、トップページに移す */}
           <Route path="/login" element={<Navigate to="/" replace />} />
+          {/* Cognito のログイン画面から戻ってくるところ */}
+          <Route path="/auth/callback" element={<AuthCallbackPage />} />
           <Route element={<Layout />}>
             <Route path="/products" element={<ProductListPage />} />
             <Route path="/products/new" element={<ProductNewPage />} />

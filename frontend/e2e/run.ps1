@@ -67,6 +67,7 @@ try {
     $vpsi.WorkingDirectory = "$root/frontend"
     $vpsi.UseShellExecute = $false
     $vpsi.Environment['API_TARGET'] = 'http://127.0.0.1:8091'
+    $vpsi.Environment['VITE_AUTH_MODE'] = 'dev'
     $vite = [Diagnostics.Process]::Start($vpsi)
 
     # 両方が返事をするまで待つ

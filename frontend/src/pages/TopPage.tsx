@@ -1,7 +1,7 @@
 // トップページ（S0。2026-11-28 に S1 ログインを置きかえ。講師の指摘 1）：
 // ヘッダー（ロゴ・［ログイン］）→ 表紙（ひとふでノートと同じ日よけ＋看板）→ 人物の線画 → できること → たとえば → ［ログインして使う］
 // 本物では、［ログイン］で AWS Cognito のログイン画面に移る（業務ルール 7 章）。試作品では、押すとそのまま入れる
-import { Navigate, useNavigate } from 'react-router-dom';
+import { Navigate, useLocation, useNavigate } from 'react-router-dom';
 import Logo from '../components/Logo';
 import { useStore } from '../store';
 
@@ -60,15 +60,17 @@ function FeatureIcon({ id }: { id: FeatureId }) {
 }
 
 export default function TopPage() {
-  const { loggedIn, login } = useStore();
+  const { loggedIn, login, devMode } = useStore();
   const navigate = useNavigate();
+  const loginError = (useLocation().state as { loginError?: string } | null)?.loginError;
 
   // ログイン済みなら、商品一覧へ
   if (loggedIn) return <Navigate to="/products" replace />;
 
   function handleLogin() {
     login();
-    navigate('/products');
+    // cognito では login() が Cognito のログイン画面へ移す。dev はそのまま一覧へ
+    if (devMode) navigate('/products');
   }
 
   return (
@@ -104,6 +106,8 @@ export default function TopPage() {
             alt="エプロンの店主が倉庫の棚の前で、片手で段ボール箱にふれ、もう片方の手のスマホで在庫を確かめている絵。段ボール・チェック・棒グラフの大きな吹き出しが浮かんでいる"
           />
 
+          {loginError && <p className="error-summary" role="alert">{loginError}</p>}
+
           <h2 className="login-heading">できること</h2>
           <ul className="feature-cards">
             {FEATURES.map((f) => (
@@ -130,7 +134,7 @@ export default function TopPage() {
             {/* 長いページを読み終えた人のため、下にも置く（ヘッダーの［ログイン］と同じ動き） */}
             <button type="button" className="button primary wide" onClick={handleLogin}>ログインして使う</button>
           </div>
-          <p className="hint">試作品：押すとそのまま入れます（本物では Cognito のログイン画面に移ります）。</p>
+          {devMode && <p className="hint">試作品：押すとそのまま入れます（本物では Cognito のログイン画面に移ります）。</p>}
         </section>
       </main>
     </div>
