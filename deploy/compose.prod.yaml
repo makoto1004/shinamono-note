@@ -1,0 +1,54 @@
+# 本番（Lightsail）用の compose。tar.gz を展開した直下に置いて使う。
+# 起動：docker compose -f compose.prod.yaml up -d --build
+# 同じ階層に .env.prod（パスワードなど。Git に入れない）が要る。.env.prod.example を見本にする
+services:
+  db:
+    image: postgres:17
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: sorosoro
+      POSTGRES_USER: sorosoro
+      TZ: UTC
+    # POSTGRES_PASSWORD は .env.prod から入れる
+    env_file: .env.prod
+    # ポートは外に出さない（api からだけつながる）
+    volumes:
+      - db-data:/var/lib/postgresql/data
+      # 最初にデータが空のときだけ、この中の SQL が動く
+      - ./migrations:/docker-entrypoint-initdb.d:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U sorosoro -d sorosoro"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  api:
+    build:
+      context: .
+      dockerfile: backend.Dockerfile
+    restart: unless-stopped
+    env_file: .env.prod
+    environment:
+      AUTH_MODE: cognito
+      API_ADDR: 0.0.0.0:8080
+    # ポートは外に出さない（caddy からだけつながる）
+    depends_on:
+      db:
+        condition: service_healthy
+
+  caddy:
+    image: caddy:2
+    restart: unless-stopped
+    ports:
+      - "80:80"
+      - "443:443"
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - ./web:/srv/web:ro
+      - caddy_data:/data
+    depends_on:
+      - api
+
+volumes:
+  db-data:
+  caddy_data:

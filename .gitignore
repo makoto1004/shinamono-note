@@ -8,3 +8,10 @@ dist/
 # データベースのバックアップ
 *.dump
 *.sql.gz
+
+# 公開用のファイル
+deploy/out/
+deploy/.env.prod
+deploy/.env.build
+!.env.prod.example
+!.env.build.example

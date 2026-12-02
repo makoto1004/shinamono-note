@@ -1,0 +1,4 @@
+# サーバー（Linux）で動くファイルは、Windows でも改行を LF のままにする
+deploy/*.sh text eol=lf
+deploy/Caddyfile text eol=lf
+deploy/*.yaml text eol=lf

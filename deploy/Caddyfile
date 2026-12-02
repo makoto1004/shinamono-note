@@ -1,0 +1,22 @@
+# Caddy の設定。https の証明書は自動で取ってくれる
+shinamono.mise-register.com {
+	encode gzip
+
+	header {
+		Strict-Transport-Security "max-age=31536000"
+		X-Content-Type-Options nosniff
+		Referrer-Policy same-origin
+	}
+
+	# /api/ は Go の API へ
+	handle /api/* {
+		reverse_proxy api:8080
+	}
+
+	# それ以外は画面（Vite のビルド結果）。画面の中のページ移動は index.html に任せる
+	handle {
+		root * /srv/web
+		try_files {path} /index.html
+		file_server
+	}
+}
