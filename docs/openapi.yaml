@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: mise & しなものノート API
-  version: 0.5.1
+  version: 0.6.0
   description: |
     小さなお店の在庫・商品管理アプリ mise & しなものノート の API（最初の版）。
     - 画面（React）と処理（Go）のあいだのやり取りを決める。
@@ -9,7 +9,8 @@ info:
       ログイン・ログアウトの画面と処理は Cognito が受け持つので、この API には作らない。
     - 画面は Cognito から受け取った通行証（アクセストークン、60 分で切れる）をメモリの中だけに持ち、
       すべての API に「Authorization: Bearer 通行証」の形で送る。
-    - API（Go）は、通行証の署名・発行元・用途（access）・アプリ・期限を確かめる。だめなら 401 を返す。
+    - API（Go）は、通行証の署名・発行元・用途（access）・アプリ・期限を確かめる。だめなら 401 UNAUTHORIZED を返す。
+    - 通行証が正しくても、その利用者（sub）が shop_users に登録されていなければ 403 NO_SHOP を返す（/api/me だけは返さない）。
     - クッキーを使わないので、ほかのサイトからのなりすましの書き込み（CSRF）は起きにくい。
       加えて、CORS（ほかのサイトからの呼び出しの許可）は自分の画面のアドレスだけにする。
     - 削除の API は作らない（業務ルール R5）。
@@ -33,7 +34,9 @@ paths:
     get:
       tags: [ログイン]
       summary: ログインしている人を確かめる（画面を開いたとき）
-      description: 通行証の中身から、Cognito の利用者 ID とユーザー名を返す。データベースは見ない
+      description: |
+        通行証の中身から、Cognito の利用者 ID とユーザー名を返す。データベースは見ない。
+        お店が登録されていない利用者でも 200 を返す（403 NO_SHOP にならない）。ログインが通ったかどうかの確認に使う
       responses:
         '200':
           description: ログイン中
@@ -78,6 +81,7 @@ paths:
                     items: { $ref: '#/components/schemas/Product' }
                   summary: { $ref: '#/components/schemas/ProductSummary' }
         '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/NoShop' }
     post:
       tags: [商品]
       summary: 商品を登録する（S3）。「登録」の記録も一緒に残す
@@ -91,6 +95,7 @@ paths:
           description: 登録できた
           content: { application/json: { schema: { $ref: '#/components/schemas/Product' } } }
         '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/NoShop' }
         '409':
           description: 商品コードがすでに使われている（R2）。error.code は DUPLICATE_CODE
           content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } }
@@ -107,6 +112,7 @@ paths:
           description: 見つかった
           content: { application/json: { schema: { $ref: '#/components/schemas/Product' } } }
         '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/NoShop' }
         '404': { $ref: '#/components/responses/NotFound' }
     patch:
       tags: [商品]
@@ -121,6 +127,7 @@ paths:
           description: 保存できた
           content: { application/json: { schema: { $ref: '#/components/schemas/Product' } } }
         '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/NoShop' }
         '404': { $ref: '#/components/responses/NotFound' }
         '409':
           description: 商品コードがすでに使われている（R2）
@@ -148,6 +155,7 @@ paths:
           description: 切り替えた
           content: { application/json: { schema: { $ref: '#/components/schemas/Product' } } }
         '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/NoShop' }
         '404': { $ref: '#/components/responses/NotFound' }
         '422': { $ref: '#/components/responses/ValidationError' }
 
@@ -178,6 +186,7 @@ paths:
           description: 切り替えた
           content: { application/json: { schema: { $ref: '#/components/schemas/Product' } } }
         '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/NoShop' }
         '404': { $ref: '#/components/responses/NotFound' }
         '409':
           description: 販売終了の商品は発注済みにできない。error.code は PRODUCT_ENDED
@@ -216,6 +225,7 @@ paths:
                     type: [integer, 'null']
                     description: 続きがなければ null
         '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/NoShop' }
     post:
       tags: [在庫の記録]
       summary: 入荷・出荷を記録する（S5）
@@ -241,6 +251,7 @@ paths:
                   movement: { $ref: '#/components/schemas/StockMovement' }
                   product: { $ref: '#/components/schemas/Product' }
         '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/NoShop' }
         '404': { $ref: '#/components/responses/NotFound' }
         '409':
           description: |
@@ -264,6 +275,7 @@ paths:
           description: 記録
           content: { application/json: { schema: { $ref: '#/components/schemas/StockMovement' } } }
         '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/NoShop' }
         '404': { $ref: '#/components/responses/NotFound' }
 
   /api/stock-movements/{id}/correct:
@@ -313,6 +325,7 @@ paths:
                       - { $ref: '#/components/schemas/StockMovement' }
                       - { type: 'null' }
         '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/NoShop' }
         '404': { $ref: '#/components/responses/NotFound' }
         '409':
           description: |
@@ -375,6 +388,7 @@ paths:
                   missing_sale_price_count: { type: integer }
                   missing_cost_price_count: { type: integer }
         '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/NoShop' }
         '422': { $ref: '#/components/responses/ValidationError' }
 
   /api/stock-movements/bulk:
@@ -419,6 +433,7 @@ paths:
                     type: array
                     items: { $ref: '#/components/schemas/StockMovement' }
         '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/NoShop' }
         '409':
           description: |
             記録できない行がある（どれも記録していない）。error.code は
@@ -576,7 +591,7 @@ components:
             code:
               type: string
               description: 画面が理由を見分けるための記号
-              examples: [VALIDATION, DUPLICATE_CODE, INSUFFICIENT_STOCK, PRODUCT_ENDED, NOT_FOUND, UNAUTHORIZED, LOCKED, INVALID_LOGIN]
+              examples: [VALIDATION, DUPLICATE_CODE, INSUFFICIENT_STOCK, PRODUCT_ENDED, NOT_FOUND, UNAUTHORIZED, NO_SHOP, LOCKED, INVALID_LOGIN]
             message:
               type: string
               description: 画面にそのまま出せる日本語の文
@@ -592,7 +607,10 @@ components:
 
   responses:
     Unauthorized:
-      description: ログインしていない、またはログインが切れた
+      description: ログインしていない、通行証が正しくない、またはログインが切れた（UNAUTHORIZED。理由の中身は返さない）
+      content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } }
+    NoShop:
+      description: ログインはできているが、この利用者に使うお店が登録されていない（NO_SHOP）。「このアカウントにはお店が登録されていません。管理者に連絡してください」を返す
       content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } }
     NotFound:
       description: 商品が見つからない

@@ -9,7 +9,9 @@
 - `backup.sh`：毎晩のデータベースの書き出し（7 日分を残す）。サーバーの cron から動かす。
 - `.env.prod.example`：サーバーに置く `.env.prod`（パスワードなど。Git に入れない）の見本。
 - `out/`：できた tar.gz の置き場所。Git に入れない。
-- `.dockerignore`：Docker のビルドに送るのを `api` だけにする（.env.prod などを送らない）。tar.gz の直下に入る（brief の中身の一覧に足した 1 ファイル）。
+- `.dockerignore`：Docker のビルドに送るのを `api` だけにする（.env.prod などを送らない）。tar.gz の直下に入る。
 - 更新のたびに、新しい tar.gz は毎回同じフォルダーに展開する。`.env.prod` もそのフォルダーに置いたままにする（フォルダーを変えると cron の場所もずれる。compose の `name: shinamono` でボリューム名は固定している）。
 
 サーバーで動かすファイル（`*.sh`・`Caddyfile`・`*.yaml`）は、改行を LF にそろえる（`.gitattributes` と `build.ps1` で保証）。
+
+詳しい手順（Cognito・サーバーの用意・公開・控え・更新のしかた）は `docs/deploy.md` にある。
