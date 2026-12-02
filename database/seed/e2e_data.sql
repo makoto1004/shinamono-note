@@ -24,7 +24,8 @@ OVERRIDING SYSTEM VALUE
 SELECT id, 1, product_id, kind, quantity, stock_after, note, '00000000-0000-4000-8000-000000000001', at, at
   FROM (VALUES
     (1,  1, 'initial', 30, 30, '登録時の在庫', timestamptz '2026-11-01 10:00+09'),
-    (2,  1, 'out',      6, 24, '店頭販売',     timestamptz '2026-11-10 18:30+09'),
+    -- 売上の確かめ用：今月（日本時間）の 10 日 18:30。今日がそれより前なら、1 分前にする（まとめて出荷の今日と同じ月に入れるため）
+    (2,  1, 'out',      6, 24, '店頭販売',     LEAST(now() - interval '1 minute', ((date_trunc('month', now() AT TIME ZONE 'Asia/Tokyo') + interval '9 days 18 hours 30 minutes') AT TIME ZONE 'Asia/Tokyo'))),
     (3,  2, 'initial', 10, 10, '登録時の在庫', timestamptz '2026-11-01 10:05+09'),
     (4,  2, 'out',      6,  4, NULL,           timestamptz '2026-11-12 17:10+09'),
     (5,  3, 'initial', 15, 15, '登録時の在庫', timestamptz '2026-11-02 09:00+09'),

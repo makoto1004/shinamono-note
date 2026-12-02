@@ -199,18 +199,20 @@ try {
   await page.getByRole('button', { name: '保存する' }).click();
   await page.waitForURL(`${BASE}/products`);
   await go(page, '/sales');
-  // 今月から 2026 年 11 月まで戻る（見本のデータは 11 月）
-  for (let i = 0; i < 36 && !(await page.locator('.month-label').innerText()).includes('2026年11月'); i++) {
+  // 今月（見本の出荷もまとめて出荷も今月に入る。今日の日付に左右されない）
+  const now = new Date();
+  const thisMonth = `${now.getFullYear()}年${now.getMonth() + 1}月`;
+  for (let i = 0; i < 36 && !(await page.locator('.month-label').innerText()).includes(thisMonth); i++) {
     await page.getByRole('button', { name: '前の月' }).click();
     await page.waitForTimeout(200);
   }
   await page.locator('.sales-table').waitFor();
-  // CF-001：11/10 の 6 個＋まとめて出荷の 3 個＝9 個、売上 9 × 1404 ＝ 12,636 円、原価 9 × 780 ＝ 7,020 円
+  // CF-001：見本の 6 個＋まとめて出荷の 3 個＝9 個、売上 9 × 1404 ＝ 12,636 円、原価 9 × 780 ＝ 7,020 円
   const row = page.locator('.sales-table tbody tr', { hasText: 'CF-001' });
   const rowText = (await row.innerText()).replace(/\s/g, '');
   check('CF-001 の販売数 9・売上 12,636 円・粗利 5,616 円', rowText.includes('12,636円') && rowText.includes('5,616円'), rowText);
   check('売値が未入力の商品の注記', await page.getByText(/売値が未入力の商品が \d+ 件/).isVisible());
-  check('次の月（未来）へ進める', !(await page.getByRole('button', { name: '次の月' }).isDisabled()) || (await page.locator('.month-label').innerText()).includes('2026年11月'));
+  check('次の月（未来）へ進める', !(await page.getByRole('button', { name: '次の月' }).isDisabled()) || (await page.locator('.month-label').innerText()).includes(thisMonth));
   for (let i = 0; i < 4; i++) await page.getByRole('button', { name: '前の月' }).click();
   await page.getByText('この月の出荷はまだありません').waitFor();
   check('出荷のない月は「この月の出荷はまだありません」', true);
