@@ -110,7 +110,12 @@ func newHandler(db *sql.DB, cfg config, a authenticator, shop shopResolver) http
 	mux.HandleFunc("GET /api/stock-movements/{id}", m.get)
 	mux.HandleFunc("POST /api/stock-movements/{id}/correct", m.correct)
 	mux.HandleFunc("GET /api/reports/sales", m.sales)
-	return requireIdentity(a, shop, mux)
+	api := requireIdentity(a, shop, mux)
+	// /api/me だけは、お店を引かずに通行証だけ確かめる
+	root := http.NewServeMux()
+	root.Handle("GET /api/me", requireToken(a, http.HandlerFunc(meHandler)))
+	root.Handle("/", api)
+	return root
 }
 
 func main() {
@@ -127,9 +132,13 @@ func main() {
 		auth, shop = devAuth{sub: cfg.DevUserSub}, devShop(cfg.DevShopID)
 		log.Print("動き方：dev（ログインなし。本番では使わない）")
 	case "cognito":
-		// Cognito の確認は次の作業（Task 2）で入れる。それまでは、ログインなしで動かさないよう起動を止める
 		log.Print("動き方：cognito")
-		log.Fatal("Cognito のログイン確認はまだ実装していないため、起動できません。今は AUTH_MODE=dev で動かしてください")
+		issuer := cognitoIssuer(cfg.CognitoRegion, cfg.CognitoUserPoolID)
+		ca, err := newCognitoAuth(context.Background(), issuer, cognitoJWKSURL(issuer), cfg.CognitoClientID)
+		if err != nil {
+			log.Fatalf("Cognito の公開鍵を取れませんでした（%v）。ネットと COGNITO_* の値を確かめてください", err)
+		}
+		auth = ca
 	}
 	db, err := sql.Open("postgres", cfg.DatabaseURL)
 	if err != nil {
@@ -139,6 +148,9 @@ func main() {
 	if err := db.Ping(); err != nil {
 		// 接続の文字列（パスワードを含む）は出さない。DB からのエラーの文だけを出す
 		log.Fatalf("データベースにつながりません。Docker の DB が動いているか、.env の DATABASE_URL を確かめてください（%v）", err)
+	}
+	if cfg.AuthMode == "cognito" {
+		shop = dbShop(db)
 	}
 
 	srv := &http.Server{
