@@ -194,7 +194,7 @@ pwsh deploy/build.ps1
 
 - 費用：無料。
 - 確かめ方：最後に「できました：shinamono-<日時>.tar.gz（○ MB）」と出て、`deploy/out/` にファイルができる。値が足りないと、ビルドが理由を出して止まる。
-- tar.gz の中身（直下）：`api`（API の実行ファイル）・`web/`（画面）・`compose.prod.yaml`・`Caddyfile`・`backend.Dockerfile`・`migrations/`（0001 と 0002 の SQL）・`backup.sh`・`.dockerignore`。**`.env.prod` は入っていない**（サーバーの中だけに置く）。
+- tar.gz の中身（直下）：`api`（API の実行ファイル）・`web/`（画面）・`compose.prod.yaml`・`Caddyfile`・`backend.Dockerfile`・`migrations/`（0001〜0003 の SQL）・`backup.sh`・`.dockerignore`。**`.env.prod` は入っていない**（サーバーの中だけに置く）。
 
 ---
 
@@ -247,7 +247,7 @@ cd ~/shinamono
 docker compose -f compose.prod.yaml up -d --build
 ```
 
-- 初回は、データベースの箱を作って、`migrations/` の SQL（0001・0002）が自動で流れる。API の箱は、送った `api` を入れるだけなので速い。
+- 初回は、データベースの箱を作って、`migrations/` の SQL（0001〜0003）が自動で流れる。API の箱は、送った `api` を入れるだけなので速い。
 - **注意：SQL が自動で流れるのは、データベースが最初に作られるときだけ。** 将来 0003 以降の SQL を足したときは、自動では流れない。手で流す（手順 9-2）。
 - 費用：無料（サーバーの月額に含まれる）。
 - 確かめ方：
@@ -404,6 +404,8 @@ docker compose -f compose.prod.yaml up -d --build
 docker compose -f compose.prod.yaml restart caddy
 ```
 
+- **新しい SQL（0003 以降）が入った更新では、展開のあと・`up -d --build` の前に、手順 9-2 で SQL を流す。** 先に新しい API を動かすと、表がないためにログイン後の全画面が使えなくなる（新しい表は前の API が動いていても困らない）。
+
 - **`web` フォルダーを `rm -rf` で消さない。** Caddy は `./web` をそのまま見ているので、フォルダーを消して作り直すと、Caddy が古い（空の）フォルダーを見たままになり、全部のアドレスが 404 になる。展開は上書きでよい（フォルダーは残る）。
 - 最後の `restart caddy` は、画面のファイルや `Caddyfile` の変更を Caddy に読み直させるために毎回行う（`up -d --build` は api だけを作り直すため）。
 - **毎回同じフォルダーに展開する。`.env.prod` は置いたまま。** 古い tar.gz は、確かめたあとで `rm ~/shinamono-<古い日時>.tar.gz` で消す（ディスクの節約）。
@@ -413,16 +415,18 @@ docker compose -f compose.prod.yaml restart caddy
 ### 9-2　データベースの表を変えるとき（0003 以降の SQL）
 
 - SQL が自動で流れるのは、データベースが最初に作られるときだけ。**将来、`database/migrations` に 0003 以降が増えたら、手で流す。**
-- （2026-12-03）0003_stocktake.sql（棚卸し）は `build.ps1` の一覧に足してある。0001・0002 だけで作ったサーバーでは、下の手順で `migrations/0003_stocktake.sql` を 1 回だけ流す。
+- （2026-12-03）0003_stocktake.sql（棚卸し）は `build.ps1` の一覧に足してある。0001・0002 だけで作ったサーバーでは、下の手順で `migrations/0003_stocktake.sql` を 1 回だけ流す。**順番は「展開 → 控え → SQL → `up -d --build`」**（9-1 の 3 の前に行う）。
+- 開発用のデータベース（`compose.yaml` の箱がもうある PC）も、同じく 0003 を手で 1 回流す。
 - まず `build.ps1` の中の `foreach ($m in ...)` の一覧に、新しい SQL のファイル名を足してから、手順 9-1 で送る（足さないと tar.gz に入らない）。
 - 送って展開したあと、サーバーで 1 回だけ流す。**流す前に、手順 7-1 の `bash ~/shinamono/backup.sh` で控えを取る。**
 
 ```bash
 cd ~/shinamono
-docker compose -f compose.prod.yaml exec -T db psql -U sorosoro -d sorosoro < migrations/000N_<名前>.sql
+docker compose -f compose.prod.yaml exec -T db psql -U sorosoro -d sorosoro -v ON_ERROR_STOP=1 < migrations/000N_<名前>.sql
 ```
 
 - `000N_<名前>.sql` は、流したいファイル名に変える。同じ SQL を 2 回流さない。
+- 0003 からの SQL は、中で `BEGIN;` ～ `COMMIT;` の 1 つのまとまりにしてある。`ON_ERROR_STOP=1` と合わせて、途中でエラーになったら止まり、何も変わらない（半分だけ入らない）。エラーが出たら、そのまま次へ進まず、原因を調べる。
 - 確かめ方：エラーが出ない。`docker compose -f compose.prod.yaml exec db psql -U sorosoro -d sorosoro -c "\dt"` で、表が思ったとおりになっている。
 
 ### 9-3　止め方・費用を止める方法

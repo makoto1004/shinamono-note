@@ -418,6 +418,68 @@ try {
   check('棚卸しの行に［訂正］がない', (await countItem.getByRole('link', { name: '訂正' }).count()) === 0);
   check('日の見出しに「（棚卸しを含む）」', await page.getByText('（棚卸しを含む）').first().isVisible());
 
+  // 6g5. 棚卸しの最終点検の指摘（2026-12-03）：ほかの端末で在庫が動いたとき・販売終了になったとき
+  // ほかの端末の操作は、画面を通さずに API を直接呼んでまねる
+  const apiCall = (method, path, body) => page.evaluate(async ([m, p, b]) => {
+    const r = await fetch(p, { method: m, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(b) });
+    return r.status;
+  }, [method, path, body]);
+  const rowOf = (id) => page.locator(`.stocktake-row[data-product-id="${id}"]`);
+  const bookOf = async (id) => Number(await rowOf(id).locator('.stocktake-book').innerText());
+  const stockInList = async (id) => {
+    const r = await page.evaluate(async () => (await (await fetch('/api/products?include_ended=true')).json()).items);
+    return r.find((p) => p.id === id)?.stock;
+  };
+
+  // I-2：画面を開いたときに読み直す（ほかの端末の出荷が帳簿に入っている）
+  await go(page, '/products');
+  const allProducts = await page.evaluate(async () => (await (await fetch('/api/products')).json()).items);
+  const movable = allProducts.filter((p) => p.status === 'active' && p.stock >= 3).sort((a, b) => a.code.localeCompare(b.code));
+  const [pa, pb] = movable;
+  const pc = allProducts.find((p) => p.status === 'active' && p.id !== pa.id && p.id !== pb.id);
+  await apiCall('POST', '/api/stock-movements', { product_id: pa.id, kind: 'out', quantity: 1 });
+  await page.getByRole('navigation').getByRole('link', { name: '棚卸し' }).click();
+  await page.getByRole('heading', { name: '棚卸し', level: 1 }).waitFor();
+  await page.waitForTimeout(800);
+  check('棚卸しを開くと帳簿を読み直す（ほかの端末の出荷が入る）', (await bookOf(pa.id)) === pa.stock - 1, `${await bookOf(pa.id)} / ${pa.stock - 1}`);
+
+  // I-1：A はズレあり、B はズレなしで入れる → ほかの端末で両方 1 個出荷 → 確定は 409
+  const bookA = await bookOf(pa.id);
+  const bookB = await bookOf(pb.id);
+  await rowOf(pa.id).locator('input').fill(String(bookA - 1));
+  await rowOf(pb.id).locator('input').fill(String(bookB));
+  await apiCall('POST', '/api/stock-movements', { product_id: pa.id, kind: 'out', quantity: 1 });
+  await apiCall('POST', '/api/stock-movements', { product_id: pb.id, kind: 'out', quantity: 1 });
+  await page.getByRole('button', { name: '確かめる' }).click();
+  await page.getByRole('button', { name: '棚卸しを確定する' }).click();
+  await rowOf(pa.id).getByText('在庫が変わりました。もう一度数えてください').waitFor();
+  check('409 のあと、ズレのなかった商品は数えたときの帳簿のまま（ズレなし）', (await bookOf(pb.id)) === bookB && (await rowOf(pb.id).locator('.stocktake-diff').innerText()) === '', `${await bookOf(pb.id)} / ${bookB}`);
+  // A を数え直して確定 → B の在庫は（出荷のあとの）bookB − 1 のまま変わらない
+  await rowOf(pa.id).locator('input').fill(String((await bookOf(pa.id)) - 1));
+  await page.getByRole('button', { name: '確かめる' }).click();
+  await page.getByRole('button', { name: '棚卸しを確定する' }).click();
+  await page.getByText('棚卸しを記録しました').waitFor();
+  check('ズレのなかった商品の在庫を、古い帳簿で書き換えない', (await stockInList(pb.id)) === bookB - 1, `${await stockInList(pb.id)} / ${bookB - 1}`);
+
+  // I-3：数えている間に販売終了になった商品 → その商品を外して、もう一度確かめてもらう
+  await page.getByRole('navigation').getByRole('link', { name: '棚卸し' }).click();
+  await page.getByRole('heading', { name: '棚卸し', level: 1 }).waitFor();
+  await page.waitForTimeout(800);
+  const bookC = await bookOf(pc.id);
+  await rowOf(pc.id).locator('input').fill(String(bookC + 1));
+  await rowOf(pa.id).locator('input').fill(String(await bookOf(pa.id)));
+  await apiCall('PATCH', `/api/products/${pc.id}/status`, { status: 'ended' });
+  await page.getByRole('button', { name: '確かめる' }).click();
+  await page.getByRole('button', { name: '棚卸しを確定する' }).click();
+  await page.getByText('販売終了になった商品を一覧から外しました。もう一度確かめてください').waitFor({ timeout: 15000 }).catch(() => {});
+  check('販売終了になった商品は、知らせて一覧から外す', (await page.getByText('販売終了になった商品を一覧から外しました。もう一度確かめてください').count()) === 1 && (await rowOf(pc.id).count()) === 0);
+  check('外したあとも、ほかの商品の入れた数は残る', (await rowOf(pa.id).locator('input').inputValue()) === String(await bookOf(pa.id)));
+  await page.getByRole('button', { name: '確かめる' }).click();
+  await page.getByRole('button', { name: '棚卸しを確定する' }).click();
+  await page.getByText('棚卸しを記録しました').waitFor({ timeout: 15000 }).catch(() => {});
+  check('外したあとは確定できる', /\/stocktakes\/\d+$/.test(page.url()));
+  await apiCall('PATCH', `/api/products/${pc.id}/status`, { status: 'active' }); // あとの確認のために戻す
+
   // 6h. サーバーにつながらないとき、理由が出て、入力は消えない
   await go(page, '/products/new');
   // 画面のプログラム（/src/api/…）は止めず、API への通信だけを止める

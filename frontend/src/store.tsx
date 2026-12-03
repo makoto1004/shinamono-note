@@ -57,7 +57,8 @@ export type StocktakeInput = {
   items: { productId: number; bookStock: number; counted: number; note: string }[];
 };
 // changed は、数えている間に在庫が変わった商品（商品の番号 → 今の在庫）
-export type StocktakeResult = { ok: true; id: number } | { ok: false; message: string; changed?: Record<number, number> };
+// ended は、数えている間に販売終了になった（か見つからない）商品の番号（最終点検の指摘 I-3）
+export type StocktakeResult = { ok: true; id: number } | { ok: false; message: string; changed?: Record<number, number>; ended?: number[] };
 
 export type ProductInput = {
   code: string;
@@ -455,14 +456,22 @@ export function StoreProvider({ children }: { children: ReactNode }) {
         items: input.items.map((i) => ({ product_id: i.productId, book_stock: i.bookStock, counted: i.counted, note: i.note.trim() || null })),
       });
       noteUnauthorized(r);
-      // 成功しても、在庫が変わった（409）でも、帳簿の数を新しくする
-      if (r.ok || r.status === 409) await reload();
+      // 成功・在庫が変わった（409）・販売終了になった（422）ときは、商品を読み直す
+      if (r.ok || r.status === 409 || r.status === 422) await reload();
       if (r.ok) return { ok: true, id: r.data.id };
       if (r.error.code === 'STOCK_CHANGED') {
         const changed: Record<number, number> = {};
         for (const [key, v] of Object.entries(r.error.fields ?? {})) changed[Number(key)] = Number(v);
         return { ok: false, message: r.error.message, changed };
       }
+      // 422 の items.<i>.product_id は、送った順番から商品の番号に戻す
+      const ended: number[] = [];
+      for (const key of Object.keys(r.error.fields ?? {})) {
+        const m = /^items\.(\d+)\.product_id$/.exec(key);
+        const item = m ? input.items[Number(m[1])] : undefined;
+        if (item) ended.push(item.productId);
+      }
+      if (ended.length > 0) return { ok: false, message: r.error.message, ended };
       return { ok: false, message: r.error.message };
     },
   };

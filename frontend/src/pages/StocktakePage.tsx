@@ -17,10 +17,10 @@ function shiftDate(date: string, days: number): string {
   return t.toISOString().slice(0, 10);
 }
 
-type Line = { product: Product; counted: number; diff: number; value: number | null };
+type Line = { product: Product; book: number; counted: number; diff: number; value: number | null };
 
 export default function StocktakePage() {
-  const { products, recordStocktake } = useStore();
+  const { products, recordStocktake, reload } = useStore();
   const navigate = useNavigate();
   const active = products.filter((p) => p.active).sort((a, b) => a.code.localeCompare(b.code));
 
@@ -29,6 +29,8 @@ export default function StocktakePage() {
   const [query, setQuery] = useState('');
   // 商品の番号 → 入れた数（文字のまま）
   const [counts, setCounts] = useState<Record<number, string>>({});
+  // 商品の番号 → 数を入れたときの帳簿の数（最終点検の指摘 I-1）。読み直しで帳簿が変わっても、数えたときの値でズレを出す
+  const [bookAt, setBookAt] = useState<Record<number, number>>({});
   // 商品の番号 → 原因のメモ
   const [notes, setNotes] = useState<Record<number, string>>({});
   const [rowErrors, setRowErrors] = useState<Record<number, string>>({});
@@ -39,6 +41,12 @@ export default function StocktakePage() {
   const done = useRef(false);
 
   const entered = active.filter((p) => (counts[p.id] ?? '').trim() !== '');
+  const bookOf = (p: Product) => bookAt[p.id] ?? p.stock;
+
+  // 開いたときに帳簿を読み直す（ほかの端末の記録を入れてから数え始める。最終点検の指摘 I-2）
+  useEffect(() => {
+    void reload();
+  }, [reload]);
   const dirty = entered.length > 0;
 
   // メニューなどで離れるとき（done は移るときだけ読む。描くときには読まない）
@@ -66,8 +74,9 @@ export default function StocktakePage() {
         errors[p.id] = '数は 0 以上の整数で入れてください';
         continue;
       }
-      const diff = n - p.stock;
-      lines.push({ product: p, counted: n, diff, value: p.costPrice === null ? null : diff * p.costPrice });
+      const book = bookOf(p);
+      const diff = n - book;
+      lines.push({ product: p, book, counted: n, diff, value: p.costPrice === null ? null : diff * p.costPrice });
     }
     return { lines, errors };
   }
@@ -95,7 +104,7 @@ export default function StocktakePage() {
     const r = await recordStocktake({
       businessDate: date,
       note: '',
-      items: lines.map((l) => ({ productId: l.product.id, bookStock: l.product.stock, counted: l.counted, note: notes[l.product.id] ?? '' })),
+      items: lines.map((l) => ({ productId: l.product.id, bookStock: l.book, counted: l.counted, note: notes[l.product.id] ?? '' })),
     });
     setBusy(false);
     if (r.ok) {
@@ -107,13 +116,32 @@ export default function StocktakePage() {
       // 在庫が変わった商品は、数え直してもらう（帳簿の数は読み直して新しくなっている）
       const errors: Record<number, string> = {};
       const next = { ...counts };
+      const nextBook = { ...bookAt };
       for (const id of Object.keys(r.changed).map(Number)) {
         errors[id] = CHANGED_MESSAGE;
         delete next[id];
+        delete nextBook[id];
       }
       setCounts(next);
+      setBookAt(nextBook);
       setRowErrors(errors);
       setConfirming(false);
+      setMessage(r.message);
+      return;
+    }
+    if (r.ended) {
+      // 販売終了になった商品は、読み直しで一覧から消える。入れた数と控えも外し、ほかの数は残す
+      const next = { ...counts };
+      const nextBook = { ...bookAt };
+      for (const id of r.ended) {
+        delete next[id];
+        delete nextBook[id];
+      }
+      setCounts(next);
+      setBookAt(nextBook);
+      setConfirming(false);
+      setMessage('販売終了になった商品を一覧から外しました。もう一度確かめてください');
+      return;
     }
     setMessage(r.message);
   }
@@ -138,7 +166,7 @@ export default function StocktakePage() {
               {diffs.map((l) => (
                 <li key={l.product.id}>
                   <span className="name">{l.product.name}</span>
-                  <span className="after">{l.product.stock} → {l.counted}</span>
+                  <span className="after">{l.book} → {l.counted}</span>
                   <span className={`qty ${l.diff < 0 ? 'minus' : 'plus'}`}>{signed(l.diff)} 個</span>
                   <span className="value">{l.value === null ? '―' : signedYen(l.value)}</span>
                   <input
@@ -193,10 +221,11 @@ export default function StocktakePage() {
         {shown.map((p) => {
           const text = counts[p.id] ?? '';
           const n = text.trim() === '' ? null : parseCount(text);
+          const book = bookOf(p);
           return (
             <li key={p.id} className="stocktake-row" data-product-id={p.id}>
               <span className="stocktake-name">{p.name}</span>
-              <span className="stocktake-book">{p.stock}</span>
+              <span className="stocktake-book">{book}</span>
               <span className="stocktake-input">
                 <input
                   type="text"
@@ -204,7 +233,16 @@ export default function StocktakePage() {
                   aria-label={`${p.name} の数えた数`}
                   value={text}
                   onChange={(e) => {
-                    setCounts({ ...counts, [p.id]: e.target.value });
+                    const v = e.target.value;
+                    setCounts({ ...counts, [p.id]: v });
+                    // 数を入れ始めたときの帳簿を控える。消したら控えも消す
+                    if (v.trim() === '') {
+                      const rest = { ...bookAt };
+                      delete rest[p.id];
+                      setBookAt(rest);
+                    } else if (bookAt[p.id] === undefined) {
+                      setBookAt({ ...bookAt, [p.id]: p.stock });
+                    }
                     if (rowErrors[p.id]) {
                       const rest = { ...rowErrors };
                       delete rest[p.id];
@@ -212,7 +250,7 @@ export default function StocktakePage() {
                     }
                   }}
                 />
-                <span className="stocktake-diff">{n !== null ? signed(n - p.stock) : ''}</span>
+                <span className="stocktake-diff">{n !== null ? signed(n - book) : ''}</span>
               </span>
               {rowErrors[p.id] && <p className="error" role="alert">{rowErrors[p.id]}</p>}
             </li>

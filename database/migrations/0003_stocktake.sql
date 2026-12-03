@@ -1,6 +1,9 @@
 -- 0003：棚卸しと差異の記録（2026-12-03。設計書 docs/superpowers/specs/2026-12-03-stocktake-design.md）
 -- 1. 記録の種類「棚卸し」（数えた数にする）  2. 棚卸しの回の表  3. 商品ごとのズレの表
 -- 0001_init.sql・0002_feedback.sql のあとに流す。
+-- 途中で失敗したら全部取り消すよう、1 つのトランザクションにする（最終点検の指摘）
+
+BEGIN;
 
 -- ===== 1. 記録の種類「棚卸し」 =====
 -- 数（quantity）は「数えた数」。登録と同じく 0 も入れられる
@@ -90,3 +93,5 @@ CREATE TRIGGER stocktakes_no_update_delete
 CREATE TRIGGER stocktake_items_no_update_delete
     BEFORE UPDATE OR DELETE ON stocktake_items
     FOR EACH ROW EXECUTE FUNCTION reject_stocktake_change();
+
+COMMIT;
