@@ -49,8 +49,8 @@
 | ログイン | Amazon Cognito（JWT を API で確かめる） |
 | AI | Claude API（Anthropic の公式 Go SDK） |
 | 公開 | AWS（手順は `docs/deploy.md`） |
-| 監視 | （Step 6 で決める） |
-| ソースの管理 | GitHub（Public リポジトリ・Issue） |
+| 監視 | 外からの監視（5 分ごと・止まったらメール）＋ Lightsail のアラーム |
+| ソースの管理 | GitHub の Public リポジトリ `shinamono-note`・Issue |
 
 ## 8. 予定（2027 年 1 月末に提出）
 
