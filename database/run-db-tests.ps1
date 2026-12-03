@@ -42,6 +42,12 @@ try {
     Invoke-Psql 't2' @('-f', "$root/database/migrations/0001_init.sql", '-f', "$root/database/migrations/0002_feedback.sql")
     "== 0001 のテスト（0002 のあと）"; Invoke-Psql 't2' @('-f', "$root/database/tests/0001_constraints_test.sql")
     "== 0002 のテスト"; Invoke-Psql 't2' @('-f', "$root/database/tests/0002_feedback_test.sql")
+    # 0003（棚卸し）を足した DB でも、0001・0002 のテストが通ることを確かめる（2026-12-03）
+    Invoke-Psql 'postgres' @('-c', 'CREATE DATABASE t3')
+    Invoke-Psql 't3' @('-f', "$root/database/migrations/0001_init.sql", '-f', "$root/database/migrations/0002_feedback.sql", '-f', "$root/database/migrations/0003_stocktake.sql")
+    "== 0001 のテスト（0003 のあと）"; Invoke-Psql 't3' @('-f', "$root/database/tests/0001_constraints_test.sql")
+    "== 0002 のテスト（0003 のあと）"; Invoke-Psql 't3' @('-f', "$root/database/tests/0002_feedback_test.sql")
+    "== 0003 のテスト"; Invoke-Psql 't3' @('-f', "$root/database/tests/0003_stocktake_test.sql")
     $code = 0
 } finally {
     if ($started) { & "$bin\pg_ctl.exe" stop -D $data -m immediate -w | Out-Null }

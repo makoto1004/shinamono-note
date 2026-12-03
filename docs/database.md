@@ -288,3 +288,11 @@ docker compose exec db psql -U sorosoro -d sorosoro -c '\d stock_movements'
 - 訂正後の記録は、ふつうの入荷・出荷と同じく、また訂正できる。
 - 売上・粗利の月（R11）は、訂正のつながり（corrects_id・replaces_id）を再帰でさかのぼった、いちばん最初の記録の営業日（business_date）、なければ起きた日（日本時間）で数える（API の SQL で行う。2026-11-29 変更）。
 - 2026-11-29（最後の点検のあと）：stock_movements.business_date（営業日）を足した。「訂正後は取り消しのあと」の確かめを、トランザクションの終わりに行う制約トリガー（DEFERRABLE INITIALLY DEFERRED）に変えた（在庫が途中でマイナスにならない順で入れられるように）。古い二重の訂正があるときは、0002 が分かりやすい理由で止まる。
+
+## 12. 棚卸し（2026-12-03、0003_stocktake.sql）
+
+- movement_kinds に `('count', '棚卸し', 0)`。stock_movements の数は「数えた数」で、登録と同じく 0 も入れられる（`stock_movements_quantity_check` を置きかえた）。
+- 棚卸しの記録は訂正できない：訂正の印を持たない（`stock_movements_count_not_correction`）、訂正の相手にもならない（トリガー `stock_movements_no_count_correction`）。
+- `stocktakes`（棚卸しの回）：お店・棚卸しの日・数えた商品の数・ズレのあった商品の数・ロスの合計・仕入れ価格がない商品の数・メモ・記録した人・日時。
+- `stocktake_items`（ズレのあった商品だけ）：帳簿の数・数えた数・ズレ（＝数えた数 − 帳簿、0 は入らない）・その時の仕入れ価格・ズレの金額（＝ズレ × 仕入れ価格、仕入れ価格がなければ空）・原因のメモ・つながる履歴の行（1 つだけ）。同じ回に同じ商品は 1 行。ほかのお店の商品は入らない。
+- 2 つの表は追加だけ。直す・消すはトリガーで止める。
