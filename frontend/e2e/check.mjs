@@ -339,6 +339,84 @@ try {
   await page.getByRole('button', { name: 'ログインし直す' }).click();
   await page.getByRole('button', { name: 'ログインし直す' }).waitFor({ state: 'detached' });
 
+  // 6g4. 棚卸し（S10・S11。2026-12-03）
+  await page.getByRole('navigation').getByRole('link', { name: '棚卸し' }).click();
+  await page.getByRole('heading', { name: '棚卸し', level: 1 }).waitFor();
+  const stRows = page.locator('.stocktake-row');
+  const stTotal = await stRows.count();
+  check('棚卸し：販売中の商品が全部並ぶ', stTotal >= 5, `${stTotal}`);
+  check('棚卸し：初めは「入れた数 0 / N」', (await page.locator('.stocktake-progress').innerText()).includes(`入れた数 0 / ${stTotal}`));
+  await page.getByRole('button', { name: '確かめる' }).click();
+  check('何も入れずに確かめると「数えた数を入れてください」', await page.getByText('数えた数を入れてください', { exact: true }).isVisible());
+
+  const row1 = stRows.nth(0);
+  const row2 = stRows.nth(1);
+  const row1Name = await row1.locator('.stocktake-name').innerText();
+  const row1Id = await row1.getAttribute('data-product-id');
+  const book1 = Number(await row1.locator('.stocktake-book').innerText());
+  const book2 = Number(await row2.locator('.stocktake-book').innerText());
+  await row1.locator('input').fill(String(book1 - 1));
+  await row2.locator('input').fill(String(book2));
+  check('入れたそばにズレが出る', (await row1.locator('.stocktake-diff').innerText()).includes('−1'));
+  check('「入れた数 2 / N」', (await page.locator('.stocktake-progress').innerText()).includes(`入れた数 2 / ${stTotal}`));
+
+  // 離れるときの確認（キャンセルすると残る）
+  let leaveMessage = '';
+  // 前に付けた「ダイアログは OK」の処理を、この確認の間だけ外す
+  page.removeAllListeners('dialog');
+  page.once('dialog', (d) => { leaveMessage = d.message(); void d.dismiss(); });
+  await page.getByRole('navigation').getByRole('link', { name: '履歴' }).click();
+  await page.waitForTimeout(500);
+  check('入れた数があるまま離れると確認が出る', leaveMessage === '入れた数は保存されていません。離れますか？', leaveMessage);
+  check('キャンセルすると棚卸しの画面のまま・数が残る', page.url().endsWith('/stocktake') && (await row1.locator('input').inputValue()) === String(book1 - 1));
+  page.on('dialog', (d) => d.accept());
+
+  // 確かめる → 確認の画面
+  await page.getByRole('button', { name: '確かめる' }).click();
+  await page.getByText('ズレのある商品（1 件）').waitFor();
+  check('確認の画面に数えていない商品の数', await page.getByText(`数えていない商品が ${stTotal - 2} 件あります（在庫は変えません）`).isVisible());
+
+  // 帳簿が変わった（409）→ その行に知らせ、画面は移らない
+  await page.route('**/api/stocktakes', (route) => (route.request().method() === 'POST'
+    ? route.fulfill({ status: 409, contentType: 'application/json', body: JSON.stringify({ error: { code: 'STOCK_CHANGED', message: '数えている間に在庫が変わった商品があります。どれも記録していません', fields: { [row1Id]: String(book1 - 3) } } }) })
+    : route.continue()));
+  await page.getByRole('button', { name: '棚卸しを確定する' }).click();
+  await page.getByText('在庫が変わりました。もう一度数えてください').waitFor();
+  check('帳簿が変わったらその行に知らせが出る', true);
+  check('帳簿が変わっても画面は棚卸しのまま', page.url().endsWith('/stocktake'));
+  await page.unroute('**/api/stocktakes');
+
+  // 401 → ［ログインし直す］
+  await page.route('**/api/stocktakes', (route) => (route.request().method() === 'POST' ? route.fulfill({ status: 401, contentType: 'application/json', body: '{}' }) : route.continue()));
+  await row1.locator('input').fill(String(book1 - 1));
+  await page.getByRole('button', { name: '確かめる' }).click();
+  await page.getByRole('button', { name: '棚卸しを確定する' }).click();
+  await page.getByRole('button', { name: 'ログインし直す' }).waitFor();
+  check('棚卸しの確定が 401 なら［ログインし直す］', page.url().endsWith('/stocktake'));
+  await page.unroute('**/api/stocktakes');
+  await page.getByRole('button', { name: 'ログインし直す' }).click();
+  await page.getByRole('button', { name: 'ログインし直す' }).waitFor({ state: 'detached' });
+
+  // 確定 → S11 の詳細（ログインし直すと読み込み直すので、入れた数はもう一度入れる）
+  await stRows.first().waitFor();
+  await row1.locator('input').fill(String(book1 - 1));
+  await page.getByRole('button', { name: '確かめる' }).click();
+  await page.getByRole('button', { name: '棚卸しを確定する' }).click();
+  await page.getByText('棚卸しを記録しました').waitFor();
+  check('確定すると棚卸しの記録（詳細）へ', /\/stocktakes\/\d+$/.test(page.url()), page.url());
+  await page.locator('.stocktake-line').first().waitFor({ timeout: 15000 }).catch(() => {});
+  check('詳細にズレのあった商品', (await page.locator('.stocktake-line').count()) === 1 && (await page.locator('.stocktake-line').innerText()).includes(row1Name));
+  await go(page, '/stocktakes');
+  await page.locator('.stocktake-item').first().waitFor({ timeout: 15000 }).catch(() => {});
+  check('棚卸しの記録の一覧に今の回', (await page.locator('.stocktake-item').count()) >= 1);
+  await go(page, '/products');
+  check('商品一覧の在庫が数えた数になる', (await page.locator('.product', { hasText: row1Name }).locator('.stock-number').innerText()) === String(book1 - 1));
+  await go(page, '/history');
+  const countItem = page.locator('.history-item.count').first();
+  check('履歴に「棚卸し」の行', (await countItem.innerText()).includes('棚卸し') && (await countItem.innerText()).includes(`${book1} → ${book1 - 1}（−1）`));
+  check('棚卸しの行に［訂正］がない', (await countItem.getByRole('link', { name: '訂正' }).count()) === 0);
+  check('日の見出しに「（棚卸しを含む）」', await page.getByText('（棚卸しを含む）').first().isVisible());
+
   // 6h. サーバーにつながらないとき、理由が出て、入力は消えない
   await go(page, '/products/new');
   // 画面のプログラム（/src/api/…）は止めず、API への通信だけを止める
@@ -375,7 +453,7 @@ try {
     const tw = await sp.evaluate(() => document.documentElement.scrollWidth);
     check(`幅 ${width}px：/（トップ）`, tw <= width, `scrollWidth ${tw}`);
     await login(sp);
-    for (const path of ['/products', '/moves/new', '/moves/bulk', '/history', '/history/2/correct', '/products/new', '/products/2/edit', '/sales']) {
+    for (const path of ['/products', '/moves/new', '/moves/bulk', '/history', '/history/2/correct', '/products/new', '/products/2/edit', '/sales', '/stocktake', '/stocktakes']) {
       await go(sp, path);
       if (path === '/moves/bulk') await sp.locator('.bulk-search').fill('豆');
       const w = await sp.evaluate(() => document.documentElement.scrollWidth);

@@ -3,7 +3,7 @@
 // 業務ルール（R1〜R10）の最終の判定は API が行う。画面でも先に確かめて、すぐに理由を出す。
 // ログインは、本番は AWS Cognito（VITE_AUTH_MODE=cognito）、開発用は押すだけ（dev）
 import { createContext, useCallback, useContext, useState, type ReactNode } from 'react';
-import { api, download, type ApiError, type ApiResult, type ApiMovement, type ApiProduct } from './api/client';
+import { api, download, type ApiStocktake, type ApiError, type ApiResult, type ApiMovement, type ApiProduct } from './api/client';
 import { authConfigFromEnv, buildLogoutUrl, clearToken, startLogin } from './auth/auth.ts';
 
 // ログインの設定。import.meta.env はここだけで読み、auth.ts には引数で渡す
@@ -26,7 +26,7 @@ export type Product = {
   orderCanceledAt: string | null;
 };
 
-export type MovementKind = 'initial' | 'in' | 'out';
+export type MovementKind = 'initial' | 'in' | 'out' | 'count';
 
 export type Movement = {
   id: number;
@@ -45,7 +45,19 @@ export type Movement = {
   isCorrected: boolean;
   // 商品が今も販売中か
   productActive: boolean;
+  // 棚卸しの記録なら、数えたときの帳簿の数とズレ（2026-12-03）。ほかは null
+  countBook: number | null;
+  countDiff: number | null;
 };
+
+// 棚卸し（S10）の確定に送る内容
+export type StocktakeInput = {
+  businessDate: string;
+  note: string;
+  items: { productId: number; bookStock: number; counted: number; note: string }[];
+};
+// changed は、数えている間に在庫が変わった商品（商品の番号 → 今の在庫）
+export type StocktakeResult = { ok: true; id: number } | { ok: false; message: string; changed?: Record<number, number> };
 
 export type ProductInput = {
   code: string;
@@ -124,6 +136,8 @@ function toMovement(m: ApiMovement): Movement {
     replacesId: m.replaces_id,
     isCorrected: m.is_corrected,
     productActive: m.product_status === 'active',
+    countBook: m.count_book ?? null,
+    countDiff: m.count_diff ?? null,
   };
 }
 
@@ -213,12 +227,15 @@ type StoreValue = {
   validateBulkOut: (rows: BulkRow[]) => BulkCheck;
   // date は営業日（'2026-11-28'）。売上・粗利の月をこの日で決める（2026-11-29）
   recordBulkOut: (rows: BulkRow[], note: string, date: string) => Promise<BulkResult>;
+  // 棚卸しを確定する（S10。2026-12-03）。終わったら読み直す
+  recordStocktake: (input: StocktakeInput) => Promise<StocktakeResult>;
 };
 
 // 訂正できる記録か（R7、2026-11-28 変更）：入荷・出荷で、取り消しの記録ではなく、まだ取り消されていないもの。
 // 販売終了の商品の記録も、取り消しはできるので訂正できる
 export function canCorrect(m: Movement): boolean {
-  return m.kind !== 'initial' && m.correctsId === null && !m.isCorrected;
+  // 棚卸しの記録も訂正できない（2026-12-03）
+  return m.kind !== 'initial' && m.kind !== 'count' && m.correctsId === null && !m.isCorrected;
 }
 
 const StoreContext = createContext<StoreValue | null>(null);
@@ -431,6 +448,23 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       }
       return { ok: true, count: r.data.count };
     },
+    async recordStocktake(input) {
+      const r = await api<ApiStocktake>('POST', '/api/stocktakes', {
+        business_date: input.businessDate || null,
+        note: input.note.trim() || null,
+        items: input.items.map((i) => ({ product_id: i.productId, book_stock: i.bookStock, counted: i.counted, note: i.note.trim() || null })),
+      });
+      noteUnauthorized(r);
+      // 成功しても、在庫が変わった（409）でも、帳簿の数を新しくする
+      if (r.ok || r.status === 409) await reload();
+      if (r.ok) return { ok: true, id: r.data.id };
+      if (r.error.code === 'STOCK_CHANGED') {
+        const changed: Record<number, number> = {};
+        for (const [key, v] of Object.entries(r.error.fields ?? {})) changed[Number(key)] = Number(v);
+        return { ok: false, message: r.error.message, changed };
+      }
+      return { ok: false, message: r.error.message };
+    },
   };
 
   return <StoreContext.Provider value={value}>{children}</StoreContext.Provider>;
@@ -505,4 +539,5 @@ export const KIND_LABEL: Record<MovementKind, string> = {
   initial: '登録',
   in: '入荷',
   out: '出荷',
+  count: '棚卸し',
 };

@@ -395,3 +395,18 @@ fieldset:disabled { opacity: 0.5; }
 .export-bar { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 8px; margin: 24px 0 8px; }
 .export-bar .error { flex-basis: 100%; text-align: right; }
 
+
+/* 棚卸し（S10・S11。2026-12-03） */
+.stocktake-progress { font-weight: 700; margin: 8px 0; }
+.stocktake-list { list-style: none; padding: 0; margin: 0; display: flex; flex-direction: column; gap: 6px; }
+.stocktake-head, .stocktake-row { display: grid; grid-template-columns: 1fr 4em 9em; gap: 8px; align-items: center; }
+.stocktake-head { color: var(--muted); font-size: 0.85rem; }
+.stocktake-row { background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); padding: 8px 12px; }
+.stocktake-book { text-align: right; font-variant-numeric: tabular-nums; }
+.stocktake-input { display: flex; align-items: center; gap: 6px; }
+.stocktake-input input { width: 5em; text-align: right; }
+.stocktake-diff { min-width: 3em; font-weight: 700; font-variant-numeric: tabular-nums; }
+.stocktake-row .error { grid-column: 1 / -1; margin: 0; }
+.stocktake-confirm input { flex-basis: 100%; }
+.stocktake-items { list-style: none; padding: 0; display: flex; flex-direction: column; gap: 6px; }
+.stocktake-item a { display: flex; flex-wrap: wrap; gap: 4px 12px; padding: 10px 14px; background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); }

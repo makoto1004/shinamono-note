@@ -24,6 +24,7 @@ export default function Layout() {
             <NavLink to="/moves/bulk">まとめて出荷</NavLink>
             <NavLink to="/history">履歴</NavLink>
             <NavLink to="/sales">売上・粗利</NavLink>
+            <NavLink to="/stocktake">棚卸し</NavLink>
           </nav>
           {/* 店舗 IT 管理アプリへのリンク（ログインは Cognito で共通）。試作品では行き先がまだないので押せない */}
           <a className="link-button" aria-disabled="true" title="試作品では移れません" onClick={(e) => e.preventDefault()} href="#">

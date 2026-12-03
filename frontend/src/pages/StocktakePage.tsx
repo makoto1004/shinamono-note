@@ -1,0 +1,227 @@
+// S10 棚卸し（2026-12-03。設計書 docs/superpowers/specs/2026-12-03-stocktake-design.md）
+// 月末に販売中の商品を全部数え、数えた数を入れる → 確かめる → 確定。ズレのある商品だけ在庫を数えた数にする。
+// 数えている途中の数はサーバーに保存しないので、入れた数があるまま離れるときは確認を出す
+import { useEffect, useRef, useState } from 'react';
+import { Link, useBlocker, useNavigate } from 'react-router-dom';
+import { parseCount, useStore, type Product } from '../store';
+import { jstToday } from '../jst';
+import { signedCount as signed, signedYen } from '../signed';
+
+const LEAVE_MESSAGE = '入れた数は保存されていません。離れますか？';
+const CHANGED_MESSAGE = '在庫が変わりました。もう一度数えてください';
+
+// '2026-12-03' から n 日ずらした日
+function shiftDate(date: string, days: number): string {
+  const [y, m, d] = date.split('-').map(Number);
+  const t = new Date(Date.UTC(y, m - 1, d + days));
+  return t.toISOString().slice(0, 10);
+}
+
+type Line = { product: Product; counted: number; diff: number; value: number | null };
+
+export default function StocktakePage() {
+  const { products, recordStocktake } = useStore();
+  const navigate = useNavigate();
+  const active = products.filter((p) => p.active).sort((a, b) => a.code.localeCompare(b.code));
+
+  const today = jstToday();
+  const [date, setDate] = useState(today);
+  const [query, setQuery] = useState('');
+  // 商品の番号 → 入れた数（文字のまま）
+  const [counts, setCounts] = useState<Record<number, string>>({});
+  // 商品の番号 → 原因のメモ
+  const [notes, setNotes] = useState<Record<number, string>>({});
+  const [rowErrors, setRowErrors] = useState<Record<number, string>>({});
+  const [message, setMessage] = useState('');
+  const [confirming, setConfirming] = useState(false);
+  const [busy, setBusy] = useState(false);
+  // 確定できたあとの移動では、確認を出さない
+  const done = useRef(false);
+
+  const entered = active.filter((p) => (counts[p.id] ?? '').trim() !== '');
+  const dirty = entered.length > 0;
+
+  // メニューなどで離れるとき（done は移るときだけ読む。描くときには読まない）
+  const blocker = useBlocker(({ currentLocation, nextLocation }) => dirty && !done.current && currentLocation.pathname !== nextLocation.pathname);
+  useEffect(() => {
+    if (blocker.state !== 'blocked') return;
+    if (window.confirm(LEAVE_MESSAGE)) blocker.proceed();
+    else blocker.reset();
+  }, [blocker]);
+  // 再読み込み・タブを閉じるとき
+  useEffect(() => {
+    if (!dirty) return;
+    const onBeforeUnload = (e: BeforeUnloadEvent) => e.preventDefault();
+    window.addEventListener('beforeunload', onBeforeUnload);
+    return () => window.removeEventListener('beforeunload', onBeforeUnload);
+  }, [dirty]);
+
+  // 入れた数を読む（数でない行はエラー）
+  function readLines(): { lines: Line[]; errors: Record<number, string> } {
+    const lines: Line[] = [];
+    const errors: Record<number, string> = {};
+    for (const p of entered) {
+      const n = parseCount(counts[p.id]);
+      if (n === null || n > 999999) {
+        errors[p.id] = '数は 0 以上の整数で入れてください';
+        continue;
+      }
+      const diff = n - p.stock;
+      lines.push({ product: p, counted: n, diff, value: p.costPrice === null ? null : diff * p.costPrice });
+    }
+    return { lines, errors };
+  }
+
+  function check() {
+    setMessage('');
+    if (entered.length === 0) {
+      setMessage('数えた数を入れてください');
+      return;
+    }
+    const { errors } = readLines();
+    setRowErrors(errors);
+    if (Object.keys(errors).length > 0) {
+      setMessage('数を直してください');
+      return;
+    }
+    setConfirming(true);
+  }
+
+  async function save() {
+    if (busy) return;
+    const { lines } = readLines();
+    setBusy(true);
+    setMessage('');
+    const r = await recordStocktake({
+      businessDate: date,
+      note: '',
+      items: lines.map((l) => ({ productId: l.product.id, bookStock: l.product.stock, counted: l.counted, note: notes[l.product.id] ?? '' })),
+    });
+    setBusy(false);
+    if (r.ok) {
+      done.current = true;
+      navigate(`/stocktakes/${r.id}`, { state: { message: '棚卸しを記録しました' } });
+      return;
+    }
+    if (r.changed) {
+      // 在庫が変わった商品は、数え直してもらう（帳簿の数は読み直して新しくなっている）
+      const errors: Record<number, string> = {};
+      const next = { ...counts };
+      for (const id of Object.keys(r.changed).map(Number)) {
+        errors[id] = CHANGED_MESSAGE;
+        delete next[id];
+      }
+      setCounts(next);
+      setRowErrors(errors);
+      setConfirming(false);
+    }
+    setMessage(r.message);
+  }
+
+  if (confirming) {
+    const { lines } = readLines();
+    const diffs = lines.filter((l) => l.diff !== 0);
+    const loss = diffs.reduce((s, l) => s + (l.value ?? 0), 0);
+    const noCost = diffs.filter((l) => l.value === null).length;
+    const notCounted = active.length - lines.length;
+    return (
+      <section className="narrow">
+        <h1>棚卸しの内容を確かめる</h1>
+        {message && <p className="error-summary" role="alert">{message}</p>}
+        <p className="lead">棚卸しの日：{date}</p>
+        {diffs.length === 0 ? (
+          <p className="lead">ズレはありませんでした</p>
+        ) : (
+          <>
+            <h2>ズレのある商品（{diffs.length} 件）</h2>
+            <ul className="confirm-list stocktake-confirm">
+              {diffs.map((l) => (
+                <li key={l.product.id}>
+                  <span className="name">{l.product.name}</span>
+                  <span className="after">{l.product.stock} → {l.counted}</span>
+                  <span className={`qty ${l.diff < 0 ? 'minus' : 'plus'}`}>{signed(l.diff)} 個</span>
+                  <span className="value">{l.value === null ? '―' : signedYen(l.value)}</span>
+                  <input
+                    type="text"
+                    maxLength={100}
+                    placeholder="原因のメモ（任意）"
+                    aria-label={`${l.product.name} の原因のメモ`}
+                    value={notes[l.product.id] ?? ''}
+                    onChange={(e) => setNotes({ ...notes, [l.product.id]: e.target.value })}
+                  />
+                </li>
+              ))}
+            </ul>
+            <p className="summary-line">
+              ロスの合計：<strong>{signedYen(loss)}</strong>
+              {noCost > 0 && <span className="muted">（仕入れ価格がない商品 {noCost} 件は入っていません）</span>}
+            </p>
+          </>
+        )}
+        <p className="hint">数えた商品 {lines.length} 件・ズレなし {lines.length - diffs.length} 件・数えていない商品 {notCounted} 件</p>
+        {notCounted > 0 && <p className="note-line">数えていない商品が {notCounted} 件あります（在庫は変えません）</p>}
+        <div className="form-actions stack">
+          <button type="button" className="button primary wide" onClick={() => void save()} disabled={busy}>
+            {busy ? '記録しています…' : '棚卸しを確定する'}
+          </button>
+          <button type="button" className="button ghost wide" onClick={() => setConfirming(false)} disabled={busy}>戻って直す</button>
+        </div>
+      </section>
+    );
+  }
+
+  const q = query.trim().toLowerCase();
+  const shown = q ? active.filter((p) => p.name.toLowerCase().includes(q) || p.code.toLowerCase().includes(q)) : active;
+
+  return (
+    <section className="narrow">
+      <h1>棚卸し</h1>
+      <p className="lead">棚を回りながら、数えた数を入れてください。空のままの商品は「数えていない」として、在庫を変えません。</p>
+      {message && <p className="error-summary" role="alert">{message}</p>}
+      <div className="bulk-head">
+        <div className="field">
+          <label htmlFor="stocktake-date">日付</label>
+          <input id="stocktake-date" type="date" value={date} min={shiftDate(today, -31)} max={today} onChange={(e) => setDate(e.target.value)} />
+        </div>
+      </div>
+      <input type="search" className="bulk-search" placeholder="商品名・商品コードで探す" value={query} onChange={(e) => setQuery(e.target.value)} aria-label="商品を探す" />
+      <p className="stocktake-progress" aria-live="polite">入れた数 {entered.length} / {active.length}</p>
+      <ul className="stocktake-list">
+        <li className="stocktake-head" aria-hidden="true"><span>商品</span><span>帳簿</span><span>数えた数</span></li>
+        {shown.map((p) => {
+          const text = counts[p.id] ?? '';
+          const n = text.trim() === '' ? null : parseCount(text);
+          return (
+            <li key={p.id} className="stocktake-row" data-product-id={p.id}>
+              <span className="stocktake-name">{p.name}</span>
+              <span className="stocktake-book">{p.stock}</span>
+              <span className="stocktake-input">
+                <input
+                  type="text"
+                  inputMode="numeric"
+                  aria-label={`${p.name} の数えた数`}
+                  value={text}
+                  onChange={(e) => {
+                    setCounts({ ...counts, [p.id]: e.target.value });
+                    if (rowErrors[p.id]) {
+                      const rest = { ...rowErrors };
+                      delete rest[p.id];
+                      setRowErrors(rest);
+                    }
+                  }}
+                />
+                <span className="stocktake-diff">{n !== null ? signed(n - p.stock) : ''}</span>
+              </span>
+              {rowErrors[p.id] && <p className="error" role="alert">{rowErrors[p.id]}</p>}
+            </li>
+          );
+        })}
+        {shown.length === 0 && <li className="hint">当てはまる商品がありません</li>}
+      </ul>
+      <div className="form-actions stack">
+        <button type="button" className="button primary wide" onClick={check}>確かめる</button>
+      </div>
+      <p className="hint"><Link to="/stocktakes">これまでの棚卸しの記録を見る</Link></p>
+    </section>
+  );
+}

@@ -7,6 +7,7 @@ import { canCorrect, KIND_LABEL, MOVEMENT_LIMIT, useStore, type Movement } from 
 import { EmptyState } from '../components/Illust';
 import CsvExportButton from '../components/CsvExportButton';
 import { monthLabel, thisMonth } from '../jst';
+import { signedCount } from '../signed';
 
 const WEEK = ['日', '月', '火', '水', '木', '金', '土'];
 
@@ -80,6 +81,8 @@ export default function HistoryPage() {
                   {inSum > 0 && <span className="sum-in">入荷 ＋{inSum}</span>}
                   {outSum > 0 && <span className="sum-out">出荷 −{outSum}</span>}
                   {day.items.some((m) => m.correctsId !== null || m.replacesId !== null) && <span className="sum-note">（訂正を含む）</span>}
+                  {/* 棚卸しは日の合計に入れない（2026-12-03） */}
+                  {day.items.some((m) => m.kind === 'count') && <span className="sum-note">（棚卸しを含む）</span>}
                 </span>
               </h2>
               <ul className="history">
@@ -88,8 +91,15 @@ export default function HistoryPage() {
                     <span className="when">{m.createdAt.slice(11)}</span>
                     <span className={`badge kind-${m.kind}`}>{KIND_LABEL[m.kind]}</span>
                     <span className="what">{nameOf(m.productId)}</span>
-                    <span className="qty">{m.kind === 'out' ? '−' : '＋'}{m.quantity} 個</span>
-                    <span className="after">→ 在庫 {m.stockAfter} 個</span>
+                    {m.kind === 'count' ? (
+                      // 棚卸し：帳簿 → 数えた数（ズレ）
+                      <span className="qty">{m.countBook ?? '?'} → {m.stockAfter}（{m.countDiff !== null ? signedCount(m.countDiff) : ''}）</span>
+                    ) : (
+                      <>
+                        <span className="qty">{m.kind === 'out' ? '−' : '＋'}{m.quantity} 個</span>
+                        <span className="after">→ 在庫 {m.stockAfter} 個</span>
+                      </>
+                    )}
                     {m.correctsId !== null && <span className="badge fix">訂正の取り消し</span>}
                     {m.replacesId !== null && <span className="badge fix">訂正後</span>}
                     {m.isCorrected && <span className="badge fixed">訂正済み</span>}

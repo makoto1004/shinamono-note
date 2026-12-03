@@ -112,7 +112,7 @@ export type ApiProduct = {
 export type ApiMovement = {
   id: number;
   product_id: number;
-  kind: 'initial' | 'in' | 'out';
+  kind: 'initial' | 'in' | 'out' | 'count';
   quantity: number;
   stock_after: number;
   note: string | null;
@@ -122,6 +122,33 @@ export type ApiMovement = {
   is_corrected: boolean;
   occurred_at: string;
   created_at: string;
+  // 棚卸しの記録なら、数えたときの帳簿の数とズレ（2026-12-03）。ほかは null
+  count_book?: number | null;
+  count_diff?: number | null;
+};
+
+// 棚卸しの回（GET/POST /api/stocktakes。2026-12-03）
+export type ApiStocktake = {
+  id: number;
+  business_date: string;
+  counted_count: number;
+  diff_count: number;
+  loss_total: number;
+  missing_cost_count: number;
+  note: string | null;
+  created_at: string;
+  lines?: {
+    product_id: number;
+    product_code: string;
+    product_name: string;
+    book_stock: number;
+    counted: number;
+    diff: number;
+    cost_price: number | null;
+    diff_value: number | null;
+    note: string | null;
+    movement_id: number;
+  }[];
 };
 
 // 売上・粗利（GET /api/reports/sales）
