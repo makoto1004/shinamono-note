@@ -3,7 +3,7 @@
 // 業務ルール（R1〜R10）の最終の判定は API が行う。画面でも先に確かめて、すぐに理由を出す。
 // ログインは、本番は AWS Cognito（VITE_AUTH_MODE=cognito）、開発用は押すだけ（dev）
 import { createContext, useCallback, useContext, useState, type ReactNode } from 'react';
-import { api, type ApiError, type ApiResult, type ApiMovement, type ApiProduct } from './api/client';
+import { api, download, type ApiError, type ApiResult, type ApiMovement, type ApiProduct } from './api/client';
 import { authConfigFromEnv, buildLogoutUrl, clearToken, startLogin } from './auth/auth.ts';
 
 // ログインの設定。import.meta.env はここだけで読み、auth.ts には引数で渡す
@@ -185,6 +185,8 @@ type StoreValue = {
   hasMoreMovements: boolean;
   // 前の MOVEMENT_LIMIT 件を読み足す。失敗したら理由の文を返す（成功は null）
   loadMoreMovements: () => Promise<string | null>;
+  // CSV を書き出して保存させる（2026-12-02）。fallbackName はサーバーの名前が読めないときの名前。失敗したら理由の文を返す
+  exportCsv: (path: string, fallbackName: string) => Promise<string | null>;
   // 最初の読み込み中か・読み込みのエラー
   loading: boolean;
   loadError: string;
@@ -282,6 +284,21 @@ export function StoreProvider({ children }: { children: ReactNode }) {
         return [...cur, ...r.data.items.map(toMovement).filter((x) => !seen.has(x.id))];
       });
       setNextBeforeId(r.data.next_before_id ?? null);
+      return null;
+    },
+    async exportCsv(path, fallbackName) {
+      const r = await download(path);
+      noteUnauthorized(r);
+      if (!r.ok) return r.error.message;
+      // 一時的なリンクを押して保存させ、すぐ片付ける
+      const url = URL.createObjectURL(r.data.blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = r.data.filename ?? fallbackName;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
       return null;
     },
     loading,

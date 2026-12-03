@@ -3,6 +3,8 @@ import { useState, type MouseEvent } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { orderState, stockValue, useStore, yen, type OrderState, type Product } from '../store';
 import { EmptyState } from '../components/Illust';
+import CsvExportButton from '../components/CsvExportButton';
+import { jstToday } from '../jst';
 
 // 在庫の棒（画面設計 5-2）：上限は「発注点 × 3」（在庫がそれより多ければ在庫の数）。縦の線が発注点の位置
 // 色：未発注＝赤、入荷待ち＝灰色、そのほか＝緑。読み上げでは数字の文で伝え、棒そのものは読ませない
@@ -162,6 +164,11 @@ export default function ProductListPage() {
           })}
         </ul>
       )}
+
+      {/* 販売終了も含めた全部の商品を書き出す（絞り込みは関係ない） */}
+      <div className="export-bar">
+        <CsvExportButton label="在庫を CSV で書き出す" path="/api/exports/products.csv" fallbackName={`在庫_${jstToday()}.csv`} />
+      </div>
     </section>
   );
 }

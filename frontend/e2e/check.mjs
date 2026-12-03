@@ -291,6 +291,8 @@ try {
   });
   await login(page);
   await go(page, '/history');
+  // 重いときは読み込みが遅れるので、出るまで待ってから判定する（待たずに外すと「Route is already handled」になる。2026-12-03）
+  await page.getByRole('button', { name: /もっと見る/ }).waitFor({ timeout: 15000 }).catch(() => {});
   check('前の記録があると［もっと見る］が出る', await page.getByRole('button', { name: /もっと見る/ }).isVisible());
   check('最初は 3 件だけ', (await page.locator('.history-item').count()) === 3);
   await page.unroute(firstPage);
@@ -299,6 +301,43 @@ try {
   const afterMore = await page.locator('.history-item').count();
   check('［もっと見る］で前の記録が足され、全部そろう', afterMore === allCount && allCount > 3, `${afterMore}/${allCount}`);
   check('全部読んだら［もっと見る］が消える', (await page.getByRole('button', { name: /もっと見る/ }).count()) === 0);
+
+  // 6g3. CSV の書き出し（2026-12-02）：3 つのボタンでファイルが保存され、名前と見出しの行が正しい
+  const { readFile } = await import('node:fs/promises');
+  const jstMonth = new Intl.DateTimeFormat('sv-SE', { timeZone: 'Asia/Tokyo', year: 'numeric', month: '2-digit' }).format(new Date()).slice(0, 7);
+  const [cy, cm] = jstMonth.split('-').map(Number);
+  const nowLabel = `${cy}年${cm}月`;
+  async function saveCsv(buttonName) {
+    const [dl] = await Promise.all([page.waitForEvent('download'), page.getByRole('button', { name: buttonName }).click()]);
+    const text = await readFile(await dl.path(), 'utf8');
+    return { name: dl.suggestedFilename(), text };
+  }
+  await go(page, '/products');
+  const stockCsv = await saveCsv('在庫を CSV で書き出す');
+  check('在庫の CSV のファイル名', /^在庫_\d{4}-\d{2}-\d{2}\.csv$/.test(stockCsv.name), stockCsv.name);
+  check('在庫の CSV の見出し（BOM つき）', stockCsv.text.startsWith('﻿商品コード,商品名,在庫,'));
+  check('在庫の CSV に販売終了も入る', stockCsv.text.includes('CF-003') && stockCsv.text.includes('\r\n'));
+  await go(page, '/sales');
+  const salesCsv = await saveCsv('この月を CSV で書き出す');
+  check('売上の CSV のファイル名', salesCsv.name === `売上_${nowLabel}.csv`, salesCsv.name);
+  check('売上の CSV の見出し', salesCsv.text.startsWith('﻿月,商品コード,商品名,販売数,'));
+  await go(page, '/history');
+  check('書き出す月は初め今月', (await page.getByLabel('書き出す月').inputValue()) === jstMonth);
+  const moveCsv = await saveCsv('この月を CSV で書き出す');
+  check('入出荷の CSV のファイル名', moveCsv.name === `入出荷_${nowLabel}.csv`, moveCsv.name);
+  check('入出荷の CSV の見出しと今月の記録', moveCsv.text.startsWith('﻿記録した日時,営業日,種類,') && moveCsv.text.split('\r\n').length > 2);
+
+  // 書き出しの途中でログインの期限が切れた（401）：移らず、理由と［ログインし直す］
+  await go(page, '/products');
+  await page.route('**/api/exports/products.csv', (route) => route.fulfill({ status: 401, contentType: 'application/json', body: '{}' }));
+  await page.getByRole('button', { name: '在庫を CSV で書き出す' }).click();
+  await page.getByRole('button', { name: 'ログインし直す' }).waitFor();
+  check('書き出しが 401 なら［ログインし直す］が出る', true);
+  check('書き出しが 401 でも画面は移らず、ボタンの近くに理由', page.url() === `${BASE}/products` && (await page.locator('.export-bar .error').innerText()).includes('ログインの期限が切れました'));
+  check('書き出しが終わればボタンの文言が戻る', await page.getByRole('button', { name: '在庫を CSV で書き出す' }).isEnabled());
+  await page.unroute('**/api/exports/products.csv');
+  await page.getByRole('button', { name: 'ログインし直す' }).click();
+  await page.getByRole('button', { name: 'ログインし直す' }).waitFor({ state: 'detached' });
 
   // 6h. サーバーにつながらないとき、理由が出て、入力は消えない
   await go(page, '/products/new');

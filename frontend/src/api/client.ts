@@ -25,11 +25,8 @@ export async function api<T>(method: string, path: string, body?: unknown): Prom
       body: body === undefined ? undefined : JSON.stringify(body),
     });
   } catch {
-    return {
-      ok: false,
-      status: 0,
-      error: { code: 'NETWORK', message: 'サーバーにつながりません。通信を確かめて、もう一度押してください' },
-    };
+    return { ok: false, status: 0, error: NETWORK_ERROR };
+
   }
   let json: unknown = null;
   try {
@@ -38,8 +35,15 @@ export async function api<T>(method: string, path: string, body?: unknown): Prom
     // 返事が JSON でない（サーバーが止まっていて中継がエラーを返したときなど）
   }
   if (res.ok) return { ok: true, data: json as T };
-  // 通行証の期限切れなど。ここでは移らず、呼んだ側（Task 4）がログインへ案内する
-  if (res.status === 401) {
+  return failure(res.status, json);
+}
+
+const NETWORK_ERROR: ApiError = { code: 'NETWORK', message: 'サーバーにつながりません。通信を確かめて、もう一度押してください' };
+
+// 失敗の返事をそろえる（api と download で同じ）
+function failure(status: number, json: unknown): { ok: false; status: number; error: ApiError } {
+  // 通行証の期限切れなど。ここでは移らず、呼んだ側がログインへ案内する
+  if (status === 401) {
     return {
       ok: false,
       status: 401,
@@ -49,9 +53,45 @@ export async function api<T>(method: string, path: string, body?: unknown): Prom
   const error = (json as { error?: ApiError } | null)?.error;
   return {
     ok: false,
-    status: res.status,
-    error: error ?? { code: 'UNKNOWN', message: `サーバーでエラーが起きました（${res.status}）。少し待ってからもう一度ためしてください` },
+    status,
+    error: error ?? { code: 'UNKNOWN', message: `サーバーでエラーが起きました（${status}）。少し待ってからもう一度ためしてください` },
   };
+}
+
+// Content-Disposition の filename*=UTF-8''… を読む。読めなければ null
+export function filenameFromDisposition(header: string | null): string | null {
+  const m = header?.match(/filename\*=UTF-8''([^;]+)/i);
+  if (!m) return null;
+  try {
+    return decodeURIComponent(m[1].trim());
+  } catch {
+    return null;
+  }
+}
+
+// ファイル（CSV など）を受け取る。通行証を付けるので、ふつうのリンクにはしない（2026-12-02 追加）
+export async function download(path: string): Promise<ApiResult<{ blob: Blob; filename: string | null }>> {
+  const token = getAccessToken();
+  let res: Response;
+  try {
+    res = await fetch(path, { headers: token ? { Authorization: `Bearer ${token}` } : undefined });
+  } catch {
+    return { ok: false, status: 0, error: NETWORK_ERROR };
+  }
+  if (res.ok) {
+    try {
+      return { ok: true, data: { blob: await res.blob(), filename: filenameFromDisposition(res.headers.get('Content-Disposition')) } };
+    } catch {
+      return { ok: false, status: 0, error: NETWORK_ERROR };
+    }
+  }
+  let json: unknown = null;
+  try {
+    json = await res.json();
+  } catch {
+    // 返事が JSON でない
+  }
+  return failure(res.status, json);
 }
 
 // API の形（openapi.yaml の Product・StockMovement）

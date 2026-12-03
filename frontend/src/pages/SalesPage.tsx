@@ -3,14 +3,11 @@
 import { useEffect, useState } from 'react';
 import { api, type ApiSalesReport } from '../api/client';
 import { EmptyState } from '../components/Illust';
+import CsvExportButton from '../components/CsvExportButton';
+import { thisMonth, monthLabel } from '../jst';
 import { yen } from '../store';
 
 const pad = (n: number) => String(n).padStart(2, '0');
-
-// 今月（日本時間。API の月の区切りと同じ）
-function thisMonth(): string {
-  return new Intl.DateTimeFormat('sv-SE', { timeZone: 'Asia/Tokyo', year: 'numeric', month: '2-digit' }).format(new Date()).slice(0, 7);
-}
 
 // '2026-11' に月を足す
 function addMonth(month: string, delta: number): string {
@@ -93,6 +90,10 @@ export default function SalesPage() {
           </p>
         </>
       )}
+
+      <div className="export-bar">
+        <CsvExportButton label="この月を CSV で書き出す" path={`/api/exports/sales.csv?month=${month}`} fallbackName={`売上_${monthLabel(month)}.csv`} />
+      </div>
     </section>
   );
 }

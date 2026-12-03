@@ -5,6 +5,8 @@ import { useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { canCorrect, KIND_LABEL, MOVEMENT_LIMIT, useStore, type Movement } from '../store';
 import { EmptyState } from '../components/Illust';
+import CsvExportButton from '../components/CsvExportButton';
+import { monthLabel, thisMonth } from '../jst';
 
 const WEEK = ['日', '月', '火', '水', '木', '金', '土'];
 
@@ -20,6 +22,8 @@ export default function HistoryPage() {
   const [params, setParams] = useSearchParams();
   const [loadingMore, setLoadingMore] = useState(false);
   const [moreError, setMoreError] = useState('');
+  // 書き出す月（初めは日本時間の今月）
+  const [exportMonth, setExportMonth] = useState(thisMonth());
 
   async function onMore() {
     setLoadingMore(true);
@@ -111,6 +115,17 @@ export default function HistoryPage() {
           {moreError && <p className="error" role="alert">{moreError}</p>}
         </div>
       )}
+
+      {/* 画面に読み込んだ分ではなく、その月の記録を全部書き出す（商品の絞り込みは関係ない） */}
+      <div className="export-bar">
+        <input type="month" aria-label="書き出す月" value={exportMonth} max={thisMonth()} onChange={(e) => setExportMonth(e.target.value)} />
+        <CsvExportButton
+          label="この月を CSV で書き出す"
+          path={`/api/exports/movements.csv?month=${exportMonth}`}
+          fallbackName={`入出荷_${monthLabel(exportMonth)}.csv`}
+          disabled={!exportMonth}
+        />
+      </div>
     </section>
   );
 }

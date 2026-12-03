@@ -390,3 +390,8 @@ fieldset:disabled { opacity: 0.5; }
 }
 /* 看板の文は言葉の区切りで折り返す（「ノ／ート」のように切れないように） */
 .cover .login-subtitle, .cover .login-catch { word-break: auto-phrase; text-wrap: balance; }
+
+/* CSV の書き出し（2026-12-02） */
+.export-bar { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 8px; margin: 24px 0 8px; }
+.export-bar .error { flex-basis: 100%; text-align: right; }
+
