@@ -97,7 +97,7 @@ func (h *movementHandler) correct(w http.ResponseWriter, r *http.Request) {
 		writeInternal(w, r, err)
 		return
 	}
-	if orig.kind == "initial" || orig.isReversal || orig.isCorrected {
+	if orig.kind == "initial" || orig.kind == "count" || orig.isReversal || orig.isCorrected {
 		writeNotCorrectable(w)
 		return
 	}
@@ -254,5 +254,5 @@ func (h *movementHandler) correct(w http.ResponseWriter, r *http.Request) {
 
 func writeNotCorrectable(w http.ResponseWriter) {
 	writeError(w, http.StatusConflict, "NOT_CORRECTABLE",
-		"この記録は訂正できません（登録の記録・訂正済みの記録・訂正の取り消しの記録は訂正できません）", nil)
+		"この記録は訂正できません（登録の記録・棚卸しの記録・訂正済みの記録・訂正の取り消しの記録は訂正できません）", nil)
 }

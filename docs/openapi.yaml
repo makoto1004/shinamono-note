@@ -25,6 +25,7 @@ tags:
   - name: ログイン
   - name: 商品
   - name: 在庫の記録
+  - name: 棚卸し
 
 security:
   - cognito: []
@@ -332,7 +333,7 @@ paths:
             訂正できない（どれも記録していない）。error.code で理由を返す。
             - INSUFFICIENT_STOCK：取り消しと訂正後を合わせた最後の在庫がマイナスになる。error.message に商品名と今の在庫
             - PRODUCT_ENDED：訂正後の商品が販売終了
-            - NOT_CORRECTABLE：もとが登録の記録・訂正済み・取り消しの記録
+            - NOT_CORRECTABLE：もとが登録の記録・棚卸しの記録・訂正済み・取り消しの記録
           content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } }
         '422':
           description: 入力の誤り。正しい内容がもとと同じときは error.code が NO_CHANGE
@@ -390,6 +391,84 @@ paths:
         '401': { $ref: '#/components/responses/Unauthorized' }
         '403': { $ref: '#/components/responses/NoShop' }
         '422': { $ref: '#/components/responses/ValidationError' }
+
+  /api/stocktakes:
+    post:
+      tags: [棚卸し]
+      summary: 棚卸しを確定する（S10。2026-12-03 追加）
+      description: |
+        数えた商品だけを送る。ズレ ＝ 数えた数 − 見ていた帳簿の数（book_stock）。
+        ズレ 0 の商品は記録せず、帳簿も確かめない（counted_count にだけ数える）。
+        ズレのある商品は在庫を数えた数にし、履歴に種類 count（数は数えた数）と、商品ごとのズレを残す。
+        ズレのある商品で book_stock が今の在庫と違えば、何も記録せず 409 STOCK_CHANGED（fields は 商品の番号 → 今の在庫）。
+        販売終了・見つからない・同じ商品 2 回・数や日付の形の誤りは 422（何も記録しない）。発注済みの印は外さない。
+        商品の行は番号の小さい順にロックし、全部を 1 つのトランザクションで記録する。
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [items]
+              properties:
+                business_date: { type: [string, 'null'], format: date, description: 棚卸しの日。空なら今日（日本時間）。今日から 31 日前まで }
+                note: { type: [string, 'null'], maxLength: 200 }
+                items:
+                  type: array
+                  minItems: 1
+                  maxItems: 2000
+                  items:
+                    type: object
+                    required: [product_id, book_stock, counted]
+                    properties:
+                      product_id: { type: integer }
+                      book_stock: { type: integer, minimum: 0, maximum: 999999, description: 数えたときに見ていた帳簿の数 }
+                      counted: { type: integer, minimum: 0, maximum: 999999 }
+                      note: { type: [string, 'null'], maxLength: 100, description: 原因のメモ }
+      responses:
+        '201':
+          description: 記録した回（lines はズレのあった商品、商品コード順）
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Stocktake' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/NoShop' }
+        '409': { description: STOCK_CHANGED（数えている間に在庫が変わった）, content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } } }
+        '422': { $ref: '#/components/responses/ValidationError' }
+    get:
+      tags: [棚卸し]
+      summary: 棚卸しの回の一覧（S11。新しい順。lines は付けない）
+      responses:
+        '200':
+          description: 一覧
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items]
+                properties:
+                  items: { type: array, items: { $ref: '#/components/schemas/Stocktake' } }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/NoShop' }
+
+  /api/stocktakes/{id}:
+    get:
+      tags: [棚卸し]
+      summary: 棚卸しの回の詳細（S11）
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: integer }
+      responses:
+        '200':
+          description: 回とズレのあった商品
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Stocktake' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/NoShop' }
+        '404': { description: 見つからない（ほかのお店の回も）, content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } } }
 
   /api/exports/products.csv:
     get:
@@ -608,8 +687,8 @@ components:
 
     StockMovementKind:
       type: string
-      enum: [initial, in, out]
-      description: initial＝登録、in＝入荷、out＝出荷（2つ目の版で adjust＝棚卸しを足す）
+      enum: [initial, in, out, count]
+      description: initial＝登録、in＝入荷、out＝出荷、count＝棚卸し（数は数えた数。2026-12-03 追加）
 
     StockMovementCreate:
       type: object
@@ -651,6 +730,36 @@ components:
         occurred_at: { type: string, format: date-time, description: 起きた時刻 }
         business_date: { type: [string, 'null'], format: date, description: 営業日（まとめて出荷で選んだ日。2026-11-29 追加） }
         created_at: { type: string, format: date-time }
+        count_book: { type: [integer, 'null'], description: 棚卸しの記録なら、数えたときの帳簿の数（2026-12-03 追加）。ほかは null }
+        count_diff: { type: [integer, 'null'], description: 棚卸しの記録なら、ズレ（数えた数 − 帳簿）。ほかは null }
+
+    Stocktake:
+      type: object
+      required: [id, business_date, counted_count, diff_count, loss_total, missing_cost_count, note, created_at]
+      properties:
+        id: { type: integer }
+        business_date: { type: string, format: date }
+        counted_count: { type: integer, description: 数えた商品の数（ズレなしも含む） }
+        diff_count: { type: integer }
+        loss_total: { type: integer, description: ズレの金額の合計（その時の仕入れ価格。仕入れ価格がない商品は入れない。増えた分も足す） }
+        missing_cost_count: { type: integer, description: ズレがあって仕入れ価格がない商品の数 }
+        note: { type: [string, 'null'] }
+        created_at: { type: string, format: date-time }
+        lines:
+          type: array
+          items:
+            type: object
+            properties:
+              product_id: { type: integer }
+              product_code: { type: string }
+              product_name: { type: string }
+              book_stock: { type: integer }
+              counted: { type: integer }
+              diff: { type: integer }
+              cost_price: { type: [integer, 'null'] }
+              diff_value: { type: [integer, 'null'] }
+              note: { type: [string, 'null'] }
+              movement_id: { type: integer }
 
     Error:
       type: object

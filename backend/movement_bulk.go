@@ -32,20 +32,7 @@ func (in *bulkCreate) validate() map[string]string {
 	checkText(f, "note", in.Note, "メモ", 200, false)
 	in.Note = emptyToNil(in.Note)
 	in.BusinessDate = emptyToNil(in.BusinessDate)
-	if in.BusinessDate != nil {
-		// 今日（日本時間）から 31 日前まで。未来の日は入れられない
-		d, err := time.ParseInLocation("2006-01-02", *in.BusinessDate, jst)
-		y, mo, da := time.Now().In(jst).Date()
-		today := time.Date(y, mo, da, 0, 0, 0, 0, jst)
-		switch {
-		case err != nil:
-			f["business_date"] = "日付は 2026-11-29 の形で入れてください"
-		case d.After(today):
-			f["business_date"] = "未来の日付は入れられません"
-		case d.Before(today.AddDate(0, 0, -31)):
-			f["business_date"] = "31 日より前の日付は入れられません"
-		}
-	}
+	checkBusinessDate(f, "business_date", in.BusinessDate)
 	switch {
 	case len(in.Lines) == 0:
 		f["lines"] = "数を入れた商品がありません"
@@ -69,6 +56,25 @@ func (in *bulkCreate) validate() map[string]string {
 		checkInt(f, key, l.Quantity, "数", 1, 999999, true) // R6
 	}
 	return f
+}
+
+// 営業日（棚卸しの日）：今日（日本時間）から 31 日前まで。未来の日は入れられない。空（nil）なら確かめない
+// まとめて出荷と棚卸しで同じ決まり（2026-12-03 に切り出し）
+func checkBusinessDate(f map[string]string, key string, v *string) {
+	if v == nil {
+		return
+	}
+	d, err := time.ParseInLocation("2006-01-02", *v, jst)
+	y, mo, da := time.Now().In(jst).Date()
+	today := time.Date(y, mo, da, 0, 0, 0, 0, jst)
+	switch {
+	case err != nil:
+		f[key] = "日付は 2026-11-29 の形で入れてください"
+	case d.After(today):
+		f[key] = "未来の日付は入れられません"
+	case d.Before(today.AddDate(0, 0, -31)):
+		f[key] = "31 日より前の日付は入れられません"
+	}
 }
 
 // POST /api/stock-movements/bulk
