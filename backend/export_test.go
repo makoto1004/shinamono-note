@@ -267,3 +267,31 @@ func TestExportMovements_ほかのお店は出ない(t *testing.T) {
 		t.Errorf("となりのお店の記録が出ています：%q", rows)
 	}
 }
+
+// 訂正後の記録をもう一度訂正すると、その行は「訂正後」と「訂正済み」の両方（画面と同じ。全体の点検の指摘）
+func TestExportMovements_印が2つの行(t *testing.T) {
+	clearProducts(t)
+	a := createProduct(t, `{"code":"A","name":"豆","initial_stock":20,"reorder_point":1}`)
+	_, wrong := postMovement(t, fmt.Sprintf(`{"product_id":%d,"kind":"out","quantity":9}`, a.ID))
+	_, fix1 := postCorrect(t, wrong.Movement.ID, fmt.Sprintf(`{"cancel_only":false,"product_id":%d,"kind":"out","quantity":5}`, a.ID))
+	rec, fix2 := postCorrect(t, fix1.Replacement.ID, fmt.Sprintf(`{"cancel_only":false,"product_id":%d,"kind":"out","quantity":2}`, a.ID))
+	if rec.Code != http.StatusCreated {
+		t.Fatalf("訂正後をもう一度訂正できません：%d %s", rec.Code, rec.Body.String())
+	}
+	for _, id := range []int64{wrong.Movement.ID, fix1.Reversal.ID, fix1.Replacement.ID, fix2.Reversal.ID, fix2.Replacement.ID} {
+		setCreated(t, id, "2026-11-20 10:00")
+	}
+	rows := readCSV(t, doRequest(t, http.MethodGet, "/api/exports/movements.csv?month=2026-11", ""))
+	found := false
+	for _, r := range rows[1:] {
+		if r[5] == "-5" {
+			found = true
+			if r[7] != "訂正後・訂正済み" {
+				t.Errorf("訂正後をもう一度訂正した行の印：%q", r[7])
+			}
+		}
+	}
+	if !found {
+		t.Fatalf("数 -5 の行がありません：%q", rows)
+	}
+}

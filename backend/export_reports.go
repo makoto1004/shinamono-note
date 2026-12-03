@@ -7,6 +7,7 @@ package main
 import (
 	"net/http"
 	"strconv"
+	"strings"
 )
 
 var salesCSVHeader = []string{"月", "商品コード", "商品名", "販売数", "売上", "仕入れの合計", "粗利"}
@@ -87,16 +88,18 @@ func movementCSVRow(m movementJSON) []string {
 	if m.BusinessDate != nil {
 		business = *m.BusinessDate
 	}
-	// 画面の印と同じ言葉（この順で最初に当たるもの）
-	mark := ""
-	switch {
-	case m.CorrectsID != nil:
-		mark = "訂正の取り消し"
-	case m.ReplacesID != nil:
-		mark = "訂正後"
-	case m.IsCorrected:
-		mark = "訂正済み"
+	// 画面の印と同じ言葉。当てはまる印を全部「・」でつなぐ（訂正後をもう一度訂正した行は「訂正後・訂正済み」）
+	marks := []string{}
+	if m.CorrectsID != nil {
+		marks = append(marks, "訂正の取り消し")
 	}
+	if m.ReplacesID != nil {
+		marks = append(marks, "訂正後")
+	}
+	if m.IsCorrected {
+		marks = append(marks, "訂正済み")
+	}
+	mark := strings.Join(marks, "・")
 	note := ""
 	if m.Note != nil {
 		note = *m.Note
