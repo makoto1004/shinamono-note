@@ -175,6 +175,8 @@ export default function StocktakePage() {
 
   return (
     <section className="narrow">
+      {/* 倉庫の棚の絵（ポップな水彩。2026-12-03 運営者が OK） */}
+      <img className="stocktake-illust" src="/illust/stocktake.webp" alt="" width={320} height={175} />
       <h1>棚卸し</h1>
       <p className="lead">棚を回りながら、数えた数を入れてください。空のままの商品は「数えていない」として、在庫を変えません。</p>
       {message && <p className="error-summary" role="alert">{message}</p>}

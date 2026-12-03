@@ -345,6 +345,7 @@ try {
   const stRows = page.locator('.stocktake-row');
   const stTotal = await stRows.count();
   check('棚卸し：販売中の商品が全部並ぶ', stTotal >= 5, `${stTotal}`);
+  check('棚卸し：倉庫の絵が読み込まれる', await page.locator('img.stocktake-illust').evaluate((img) => img.complete && img.naturalWidth > 0));
   check('棚卸し：初めは「入れた数 0 / N」', (await page.locator('.stocktake-progress').innerText()).includes(`入れた数 0 / ${stTotal}`));
   await page.getByRole('button', { name: '確かめる' }).click();
   check('何も入れずに確かめると「数えた数を入れてください」', await page.getByText('数えた数を入れてください', { exact: true }).isVisible());
