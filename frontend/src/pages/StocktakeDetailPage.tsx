@@ -3,11 +3,19 @@ import { useEffect, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { api, type ApiStocktake } from '../api/client';
 import { signedCount as signed, signedYen } from '../signed';
+import AiAdvice from '../components/AiAdvice';
 
 export default function StocktakeDetailPage() {
   const { id } = useParams();
   const [st, setSt] = useState<ApiStocktake | null>(null);
   const [error, setError] = useState('');
+
+  // AI に聞いたあとにも読み直す（2026-12-04）
+  async function load() {
+    const r = await api<ApiStocktake>('GET', `/api/stocktakes/${id}`);
+    if (r.ok) setSt(r.data);
+    else setError(r.error.message);
+  }
 
   useEffect(() => {
     let alive = true;
@@ -49,6 +57,7 @@ export default function StocktakeDetailPage() {
               ))}
             </ul>
           )}
+          <AiAdvice stocktake={st} onAsked={load} />
         </>
       )}
     </section>

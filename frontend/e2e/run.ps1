@@ -46,6 +46,7 @@ try {
     Invoke-Psql $db @('-f', "$root/database/migrations/0001_init.sql")
     Invoke-Psql $db @('-f', "$root/database/migrations/0002_feedback.sql")
     Invoke-Psql $db @('-f', "$root/database/migrations/0003_stocktake.sql")
+    Invoke-Psql $db @('-f', "$root/database/migrations/0004_stocktake_advice.sql")
     Invoke-Psql $db @('-f', "$root/database/seed/e2e_data.sql")
 
     Push-Location "$root/backend"
@@ -60,6 +61,8 @@ try {
     $psi.Environment['AUTH_MODE'] = 'dev'
     $psi.Environment['DEV_SHOP_ID'] = '1'
     $psi.Environment['DEV_USER_SUB'] = '00000000-0000-4000-8000-000000000001'
+    # AI はにせもの（本物の Claude は呼ばない・お金がかからない。2026-12-04）
+    $psi.Environment['AI_FAKE'] = '1'
     $api = [Diagnostics.Process]::Start($psi)
 
     # Vite は node から直接起動する（Start-Process では npx を起動できないため）

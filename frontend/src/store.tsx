@@ -230,6 +230,8 @@ type StoreValue = {
   recordBulkOut: (rows: BulkRow[], note: string, date: string) => Promise<BulkResult>;
   // 棚卸しを確定する（S10。2026-12-03）。終わったら読み直す
   recordStocktake: (input: StocktakeInput) => Promise<StocktakeResult>;
+  // 棚卸しのズレの原因を AI に聞く（2026-12-04）。失敗したら理由の文を返す（成功は null）
+  askAdvice: (stocktakeId: number) => Promise<string | null>;
 };
 
 // 訂正できる記録か（R7、2026-11-28 変更）：入荷・出荷で、取り消しの記録ではなく、まだ取り消されていないもの。
@@ -448,6 +450,11 @@ export function StoreProvider({ children }: { children: ReactNode }) {
         return { ok: false, rowErrors, message: r.error.message };
       }
       return { ok: true, count: r.data.count };
+    },
+    async askAdvice(stocktakeId) {
+      const r = await api<unknown>('POST', `/api/stocktakes/${stocktakeId}/advice`);
+      noteUnauthorized(r);
+      return r.ok ? null : r.error.message;
     },
     async recordStocktake(input) {
       const r = await api<ApiStocktake>('POST', '/api/stocktakes', {

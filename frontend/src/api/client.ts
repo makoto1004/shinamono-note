@@ -149,6 +149,25 @@ export type ApiStocktake = {
     note: string | null;
     movement_id: number;
   }[];
+  // 詳細だけ：AI の答え（2026-12-04）
+  advices?: ApiAdvice[];
+  previous_advices?: { product_id: number; stocktake_id: number; business_date: string; created_at: string; titles: string[] }[];
+  advice_remaining?: { stocktake: number; month: number };
+};
+
+// 棚卸しのズレの原因の AI の答え（POST /api/stocktakes/{id}/advice）
+export type ApiAdvice = {
+  id: number;
+  model: string;
+  created_at: string;
+  summary: string;
+  omitted_count: number;
+  items: {
+    product_id: number;
+    product_code: string;
+    product_name: string;
+    causes: { title: string; reason: string; check: string; repeated: boolean }[];
+  }[];
 };
 
 // 売上・粗利（GET /api/reports/sales）

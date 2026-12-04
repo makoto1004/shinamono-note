@@ -411,3 +411,21 @@ fieldset:disabled { opacity: 0.5; }
 .stocktake-items { list-style: none; padding: 0; display: flex; flex-direction: column; gap: 6px; }
 .stocktake-item a { display: flex; flex-wrap: wrap; gap: 4px 12px; padding: 10px 14px; background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); }
 .stocktake-illust { display: block; width: 100%; max-width: 320px; height: auto; margin: 0 auto 8px; }
+
+/* AI の考え（S11。2026-12-04） */
+.ai-advice { margin-top: 24px; padding-top: 16px; border-top: 1px solid var(--line); display: flex; flex-direction: column; gap: 10px; }
+.ai-advice-ask { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; }
+.ai-advice-ask .hint, .ai-advice-ask .error { flex-basis: 100%; margin: 0; }
+.ai-advice-body { background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); padding: 12px 14px; }
+.ai-advice-head { font-weight: 700; margin-bottom: 6px; }
+.ai-advice-items, .ai-causes { list-style: none; padding: 0; margin: 0; display: flex; flex-direction: column; gap: 6px; }
+.ai-causes { padding-left: 12px; }
+.ai-cause { overflow-wrap: anywhere; }
+.ai-check { display: block; color: var(--muted); }
+.ai-repeated { color: var(--warn); font-size: 0.85rem; }
+
+
+/* 空白のない長い商品名でも、スマホの幅からはみ出さないように折り返す（2026-12-04） */
+.name, .stocktake-name, .bulk-name, .what { overflow-wrap: anywhere; min-width: 0; }
+.stocktake-head > *, .stocktake-row > * { min-width: 0; }
+
