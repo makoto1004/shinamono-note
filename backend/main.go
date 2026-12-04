@@ -13,6 +13,7 @@ import (
 	"os"
 	"os/signal"
 	"strconv"
+	"strings"
 	"syscall"
 	"time"
 
@@ -32,6 +33,15 @@ type config struct {
 	CognitoRegion     string
 	CognitoUserPoolID string
 	CognitoClientID   string
+	// AI の機能（棚卸しのズレの原因。2026-12-04）。API キーはここにだけ持ち、ログ・応答には出さない
+	AnthropicAPIKey     string
+	AIModel             string
+	AILimitPerStocktake int
+	AILimitPerMonth     int
+	AIMonthlyCapYen     float64
+	AIYenPerUSD         float64
+	// AI に聞く部品。キーがなく、にせものも使わないときは nil（API は 503）
+	Advisor stocktakeAdvisor
 }
 
 func loadConfig() (config, error) {
@@ -86,11 +96,41 @@ func loadConfigFrom(files []string) (config, error) {
 	default:
 		return c, errors.New("AUTH_MODE を dev か cognito で書いてください（dev はログインなしの開発用）")
 	}
+	c.AnthropicAPIKey = os.Getenv("ANTHROPIC_API_KEY")
+	c.AIModel = envOr("AI_MODEL", "claude-haiku-5-5")
+	c.AILimitPerStocktake = int(envNum("AI_LIMIT_PER_STOCKTAKE", 3))
+	c.AILimitPerMonth = int(envNum("AI_LIMIT_PER_MONTH", 20))
+	c.AIMonthlyCapYen = envNum("AI_MONTHLY_CAP_YEN", 500)
+	c.AIYenPerUSD = envNum("AI_YEN_PER_USD", 150)
+	switch {
+	case c.AuthMode == "dev" && os.Getenv("AI_FAKE") == "1":
+		// にせものの AI は開発用（dev）だけ。本番（cognito）では使えない
+		c.Advisor = newFakeAdvisor()
+	case c.AnthropicAPIKey != "":
+		c.Advisor = newClaudeAdvisor(c.AnthropicAPIKey, c.AIModel)
+	}
 	if c.Addr == "" {
 		// このパソコンの中からだけつながるようにする
 		c.Addr = "127.0.0.1:8080"
 	}
 	return c, nil
+}
+
+// 環境変数を読む。空なら既定の値
+func envOr(key, def string) string {
+	if v := strings.TrimSpace(os.Getenv(key)); v != "" {
+		return v
+	}
+	return def
+}
+
+// 環境変数を 0 より大きい数として読む。空・数でない・0 以下なら既定の値
+func envNum(key string, def float64) float64 {
+	v, err := strconv.ParseFloat(strings.TrimSpace(os.Getenv(key)), 64)
+	if err != nil || v <= 0 {
+		return def
+	}
+	return v
 }
 
 // URL と処理のつなぎ方。利用者（お店とだれか）は a・shop で決め、ハンドラーは identityFrom(r) で受け取る
