@@ -193,6 +193,8 @@ func main() {
 		log.Fatal(err)
 	}
 	defer db.Close()
+	// つながりの数に上限を付ける（PostgreSQL の上限 100 を使い切って、全部の API が止まらないように）
+	db.SetMaxOpenConns(20)
 	if err := db.Ping(); err != nil {
 		// 接続の文字列（パスワードを含む）は出さない。DB からのエラーの文だけを出す
 		log.Fatalf("データベースにつながりません。Docker の DB が動いているか、.env の DATABASE_URL を確かめてください（%v）", err)

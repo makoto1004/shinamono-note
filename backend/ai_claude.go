@@ -5,7 +5,9 @@ package main
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"strings"
+	"unicode/utf8"
 
 	"github.com/anthropics/anthropic-sdk-go/v2"
 	"github.com/anthropics/anthropic-sdk-go/v2/option"
@@ -23,6 +25,17 @@ func newClaudeAdvisor(apiKey, model string) stocktakeAdvisor {
 		model:  model,
 	}
 }
+
+// テスト用：にせの Anthropic のサーバーにつなぐ（本物は呼ばない）
+func newClaudeAdvisorWithBaseURL(apiKey, model, baseURL string) stocktakeAdvisor {
+	return &claudeAdvisor{
+		client: anthropic.NewClient(option.WithAPIKey(apiKey), option.WithBaseURL(baseURL), option.WithMaxRetries(0)),
+		model:  model,
+	}
+}
+
+// 失敗の種類（ログで見分けるため。中身・メモは入れない）
+func aiFail(kind string) error { return fmt.Errorf("%w: %s", errAIFailed, kind) }
 
 // 答えの形（構造化出力の JSON スキーマ）。長さの上限はサーバーで切る（sanitizeAdvice）
 var adviceSchema = map[string]any{
@@ -72,16 +85,24 @@ func (a *claudeAdvisor) Advise(ctx context.Context, in adviceIn) (adviceOut, aiU
 		},
 	})
 	if err != nil {
-		// 時間切れ・つながらない・API のエラー。トークン数は分からないので 0（失敗として記録される）
-		return adviceOut{}, aiUsage{Model: a.model}, errAIFailed
+		// 時間切れ・つながらない・API のエラー。使った量が分からないので、多めに見積もって記録する
+		// （入力は文字数を 1 文字 1 トークン、出力は max_tokens。アプリ全体の料金の上限が効くように。最終点検の指摘）
+		est := aiUsage{Model: a.model, InputTokens: utf8.RuneCountInString(system) + utf8.RuneCountInString(user), OutputTokens: 4000}
+		if ctx.Err() != nil {
+			return adviceOut{}, est, aiFail("timeout")
+		}
+		return adviceOut{}, est, aiFail("api")
 	}
 	u := aiUsage{Model: string(res.Model), InputTokens: int(res.Usage.InputTokens), OutputTokens: int(res.Usage.OutputTokens)}
 	if u.Model == "" {
 		u.Model = a.model
 	}
 	// 断った・途中で切れたときは、答えとして使わない
-	if res.StopReason == anthropic.StopReasonRefusal || res.StopReason == anthropic.StopReasonMaxTokens {
-		return adviceOut{}, u, errAIFailed
+	switch res.StopReason {
+	case anthropic.StopReasonRefusal:
+		return adviceOut{}, u, aiFail("refusal")
+	case anthropic.StopReasonMaxTokens:
+		return adviceOut{}, u, aiFail("max_tokens")
 	}
 	var text strings.Builder
 	for _, block := range res.Content {
@@ -91,7 +112,7 @@ func (a *claudeAdvisor) Advise(ctx context.Context, in adviceIn) (adviceOut, aiU
 	}
 	var out adviceOut
 	if err := json.Unmarshal([]byte(text.String()), &out); err != nil {
-		return adviceOut{}, u, errAIFailed
+		return adviceOut{}, u, aiFail("bad_json")
 	}
 	return out, u, nil
 }

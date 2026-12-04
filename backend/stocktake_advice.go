@@ -9,6 +9,7 @@ import (
 	"database/sql"
 	"encoding/json"
 	"fmt"
+	"log"
 	"math"
 	"net/http"
 	"sort"
@@ -17,12 +18,14 @@ import (
 )
 
 const (
-	adviceMaxLines = 20               // 1 回に渡す商品の数
-	adviceMoveDays = 60               // 渡す入出荷の記録の日数（棚卸しの日の前）
-	adviceMoveMax  = 50               // 1 商品あたりの記録の数
-	adviceTimeout  = 60 * time.Second // やり直しを含めた全体の時間
-	adviceLockKey  = 4242             // お店ごとのロック（pg_advisory_xact_lock の 1 つ目の数）
+	adviceMaxLines = 20   // 1 回に渡す商品の数
+	adviceMoveDays = 60   // 渡す入出荷の記録の日数（棚卸しの日の前）
+	adviceMoveMax  = 50   // 1 商品あたりの記録の数
+	adviceLockKey  = 4242 // お店ごとのロック（pg_try_advisory_xact_lock の 1 つ目の数）
 )
+
+// やり直しを含めた AI の全体の時間（テストで短くするため変数にしている）
+var adviceTimeout = 60 * time.Second
 
 // 保存する答え（確かめたあと）
 type storedAdvice struct {
@@ -199,6 +202,8 @@ func (h *movementHandler) createAdvice(w http.ResponseWriter, r *http.Request) {
 	}
 	id := identityFrom(r)
 	ctx := r.Context()
+	// AI は 30 秒ほどかかるので、この URL だけ書き込みの期限を延ばす（サーバー全体は 10 秒。最終点検の指摘）
+	_ = http.NewResponseController(w).SetWriteDeadline(time.Now().Add(adviceTimeout + 30*time.Second))
 	st, err := h.loadStocktake(r, stID)
 	if isNoRows(err) {
 		writeStocktakeNotFound(w)
@@ -227,33 +232,39 @@ func (h *movementHandler) createAdvice(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusServiceUnavailable, "AI_CAP_REACHED", "今月の AI の機能の上限に達しました", nil)
 		return
 	}
+	// 上限なら、ロックを取る前に断る（つながりを使って待たせない）
+	if msg, err := h.adviceLimitMessage(ctx, h.db, id.ShopID, stID); err != nil {
+		writeInternal(w, r, err)
+		return
+	} else if msg != "" {
+		writeError(w, http.StatusTooManyRequests, "AI_LIMIT", msg, nil)
+		return
+	}
 
+	// ここから先は、ブラウザが接続を切っても止めない（料金を払った答えと使用量を必ず残すため）
+	ctx = context.WithoutCancel(ctx)
 	tx, err := h.db.BeginTx(ctx, nil)
 	if err != nil {
 		writeInternal(w, r, err)
 		return
 	}
 	defer tx.Rollback()
-	// お店ごとに 1 つずつ（同時に押しても上限を超えないように。ほかの書き込みは止めない）
-	if _, err := tx.ExecContext(ctx, `SELECT pg_advisory_xact_lock($1, $2)`, adviceLockKey, int32(id.ShopID)); err != nil {
+	// お店ごとに 1 つずつ（同時に押しても上限を超えないように）。ほかの画面で聞いている間は、待たずにすぐ断る
+	var locked bool
+	if err := tx.QueryRowContext(ctx, `SELECT pg_try_advisory_xact_lock($1, $2)`, adviceLockKey, int32(id.ShopID)).Scan(&locked); err != nil {
 		writeInternal(w, r, err)
 		return
 	}
-	var perStocktake, perMonth int
-	if err := tx.QueryRowContext(ctx, `SELECT count(*) FROM stocktake_advices WHERE stocktake_id = $1 AND shop_id = $2`, stID, id.ShopID).Scan(&perStocktake); err != nil {
+	if !locked {
+		writeError(w, http.StatusConflict, "AI_BUSY", "ほかの画面で AI に聞いています。少し待ってからもう一度押してください", nil)
+		return
+	}
+	// ロックを取ってから、もう一度数える（同時に押した分を数えるため）
+	if msg, err := h.adviceLimitMessage(ctx, tx, id.ShopID, stID); err != nil {
 		writeInternal(w, r, err)
 		return
-	}
-	if err := tx.QueryRowContext(ctx, `SELECT count(*) FROM stocktake_advices WHERE shop_id = $1 AND created_at >= $2`, id.ShopID, jstMonthStart(time.Now())).Scan(&perMonth); err != nil {
-		writeInternal(w, r, err)
-		return
-	}
-	if perStocktake >= h.cfg.AILimitPerStocktake {
-		writeError(w, http.StatusTooManyRequests, "AI_LIMIT", fmt.Sprintf("この棚卸しで AI に聞けるのは %d 回までです", h.cfg.AILimitPerStocktake), nil)
-		return
-	}
-	if perMonth >= h.cfg.AILimitPerMonth {
-		writeError(w, http.StatusTooManyRequests, "AI_LIMIT", fmt.Sprintf("今月 AI に聞けるのは %d 回までです", h.cfg.AILimitPerMonth), nil)
+	} else if msg != "" {
+		writeError(w, http.StatusTooManyRequests, "AI_LIMIT", msg, nil)
 		return
 	}
 
@@ -263,8 +274,10 @@ func (h *movementHandler) createAdvice(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	actx, cancel := context.WithTimeout(ctx, adviceTimeout)
+	started := time.Now()
 	out, usage, aerr := h.cfg.Advisor.Advise(actx, in)
 	cancel()
+	took := time.Since(started)
 	allowed := map[int64]bool{}
 	for _, l := range in.Lines {
 		allowed[l.ProductID] = true
@@ -274,6 +287,15 @@ func (h *movementHandler) createAdvice(w http.ResponseWriter, r *http.Request) {
 	if usage.Model == "" {
 		usage.Model = h.cfg.AIModel
 	}
+	// ログには結果の種類・トークン数・時間だけを出す（答えの中身・メモ・エラーの本文は出さない）
+	result := "ok"
+	switch {
+	case aerr != nil:
+		result = aerr.Error()
+	case !ok:
+		result = "ai failed: no_known_items"
+	}
+	log.Printf("AI 棚卸しの原因：shop=%d result=%s model=%s in=%d out=%d took=%s", id.ShopID, result, usage.Model, usage.InputTokens, usage.OutputTokens, took.Round(time.Millisecond))
 	// 使用量は、成功も失敗も記録する（ログには数だけ。答えの中身・メモは出さない）
 	if _, err := tx.ExecContext(ctx, `
 		INSERT INTO ai_usages (shop_id, feature, model, input_tokens, output_tokens, cost_yen, succeeded)
@@ -398,4 +420,24 @@ func (h *movementHandler) buildAdviceInput(ctx context.Context, tx *sql.Tx, shop
 		in.Lines = append(in.Lines, line)
 	}
 	return in, omitted, nil
+}
+
+// 回数の上限に達していれば、その文を返す（空なら聞いてよい）。q は DB かトランザクション
+func (h *movementHandler) adviceLimitMessage(ctx context.Context, q interface {
+	QueryRowContext(context.Context, string, ...any) *sql.Row
+}, shopID, stID int64) (string, error) {
+	var perStocktake, perMonth int
+	if err := q.QueryRowContext(ctx, `SELECT count(*) FROM stocktake_advices WHERE stocktake_id = $1 AND shop_id = $2`, stID, shopID).Scan(&perStocktake); err != nil {
+		return "", err
+	}
+	if err := q.QueryRowContext(ctx, `SELECT count(*) FROM stocktake_advices WHERE shop_id = $1 AND created_at >= $2`, shopID, jstMonthStart(time.Now())).Scan(&perMonth); err != nil {
+		return "", err
+	}
+	if perStocktake >= h.cfg.AILimitPerStocktake {
+		return fmt.Sprintf("この棚卸しで AI に聞けるのは %d 回までです", h.cfg.AILimitPerStocktake), nil
+	}
+	if perMonth >= h.cfg.AILimitPerMonth {
+		return fmt.Sprintf("今月 AI に聞けるのは %d 回までです", h.cfg.AILimitPerMonth), nil
+	}
+	return "", nil
 }
