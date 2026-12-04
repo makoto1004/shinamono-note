@@ -417,6 +417,7 @@ docker compose -f compose.prod.yaml restart caddy
 - SQL が自動で流れるのは、データベースが最初に作られるときだけ。**将来、`database/migrations` に 0003 以降が増えたら、手で流す。**
 - （2026-12-03）0003_stocktake.sql（棚卸し）は `build.ps1` の一覧に足してある。0001・0002 だけで作ったサーバーでは、下の手順で `migrations/0003_stocktake.sql` を 1 回だけ流す。**順番は「展開 → 控え → SQL → `up -d --build`」**（9-1 の 3 の前に行う）。
 - （2026-12-04）0004_stocktake_advice.sql（AI の答えと使用量）も同じ。0003 のあとに、同じ手順で 1 回だけ流す。
+- （2026-12-04）AI の機能を使うには、サーバーの `.env.prod` に `ANTHROPIC_API_KEY` を書く（Anthropic のコンソールで作ったキー。チャット・資料・Git には書かない）。あわせて Anthropic のコンソールで月の支出上限を設定する（Issue #4）。上限などの名前は `deploy/.env.prod.example` を見る。`AI_FAKE` は本番では効かない
 - 開発用のデータベース（`compose.yaml` の箱がもうある PC）も、同じく 0003 を手で 1 回流す。
 - まず `build.ps1` の中の `foreach ($m in ...)` の一覧に、新しい SQL のファイル名を足してから、手順 9-1 で送る（足さないと tar.gz に入らない）。
 - 送って展開したあと、サーバーで 1 回だけ流す。**流す前に、手順 7-1 の `bash ~/shinamono/backup.sh` で控えを取る。**

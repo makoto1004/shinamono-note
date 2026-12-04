@@ -480,6 +480,56 @@ try {
   check('外したあとは確定できる', /\/stocktakes\/\d+$/.test(page.url()));
   await apiCall('PATCH', `/api/products/${pc.id}/status`, { status: 'active' }); // あとの確認のために戻す
 
+  // 6g6. 棚卸しのズレの原因を AI に聞く（2026-12-04。e2e の API はにせものの AI：AI_FAKE=1）
+  const apiJson = (method, path, body) => page.evaluate(async ([m, p, b]) => {
+    const r = await fetch(p, { method: m, headers: { 'Content-Type': 'application/json' }, body: b === undefined ? undefined : JSON.stringify(b) });
+    return { status: r.status, json: await r.json().catch(() => null) };
+  }, [method, path, body]);
+  // ズレのある回を API で作る（商品名は引数で決める）
+  async function diffStocktake(name) {
+    const p = await apiJson('POST', '/api/products', { code: `AI-${Date.now()}`, name, initial_stock: 10, reorder_point: 1, cost_price: 100 });
+    const st = await apiJson('POST', '/api/stocktakes', { items: [{ product_id: p.json.id, book_stock: 10, counted: 8 }] });
+    return st.json.id;
+  }
+  const aiBtn = () => page.getByRole('button', { name: /ズレの原因を AI に聞く/ });
+  const stOk = await diffStocktake('AI確かめ豆 <script>window.__x=1</script>');
+  await go(page, `/stocktakes/${stOk}`);
+  await aiBtn().waitFor({ timeout: 15000 }).catch(() => {});
+  check('AI：ボタンと送る旨の文', await aiBtn().isVisible() && await page.getByText('※ 商品名・数・メモを AI（Anthropic の Claude）に送ります').isVisible());
+  check('AI：初めの残りの回数', await page.getByText('（この回あと 3 回・今月あと 20 回）').isVisible());
+  const scriptsBefore = await page.evaluate(() => document.scripts.length);
+  await aiBtn().click();
+  await page.getByText(/AI の考え（.*に聞いた・候補です。決めるのはお店の人です）/).waitFor({ timeout: 30000 }).catch(() => {});
+  check('AI：答えが出る', await page.getByText('出荷の記録漏れ').first().isVisible());
+  check('AI：確かめることが出る', await page.getByText(/レジの日報と入出荷の記録を見比べてください/).first().isVisible());
+  check('AI：残りの回数が減る', await page.getByText('（この回あと 2 回・今月あと 19 回）').isVisible());
+  check('AI：答えの中の <script> は文字のまま', (await page.evaluate(() => document.scripts.length)) === scriptsBefore
+    && (await page.evaluate(() => window.__x)) === undefined && await page.getByText(/<script>window.__x=1<\/script>/).first().isVisible());
+  await aiBtn().click();
+  await page.getByText('（この回あと 1 回・今月あと 18 回）').waitFor({ timeout: 30000 }).catch(() => {});
+  check('AI：前の答えを見るのボタン', await page.getByRole('button', { name: '前の答えを見る（1）' }).isVisible());
+  await aiBtn().click();
+  await page.getByText('（この回あと 0 回・今月あと 17 回）').waitFor({ timeout: 30000 }).catch(() => {});
+  check('AI：上限に達したらボタンを押せない', await aiBtn().isDisabled());
+
+  // AI の失敗：文が出て、回数は減らない
+  const stFail = await diffStocktake('AI失敗の豆');
+  await go(page, `/stocktakes/${stFail}`);
+  await aiBtn().waitFor({ timeout: 15000 }).catch(() => {});
+  await aiBtn().click();
+  await page.getByText('AI が答えられませんでした。少し待ってからもう一度押してください').waitFor({ timeout: 30000 }).catch(() => {});
+  check('AI：失敗の文が出る', await page.getByText('AI が答えられませんでした。少し待ってからもう一度押してください').isVisible());
+  check('AI：失敗では回数が減らない', await page.getByText('（この回あと 3 回・今月あと 17 回）').isVisible());
+
+  // 401 → ［ログインし直す］
+  await page.route('**/api/stocktakes/*/advice', (route) => route.fulfill({ status: 401, contentType: 'application/json', body: '{}' }));
+  await aiBtn().click();
+  await page.getByRole('button', { name: 'ログインし直す' }).waitFor({ timeout: 15000 }).catch(() => {});
+  check('AI：401 なら［ログインし直す］', await page.getByRole('button', { name: 'ログインし直す' }).isVisible());
+  await page.unroute('**/api/stocktakes/*/advice');
+  await page.getByRole('button', { name: 'ログインし直す' }).click();
+  await page.getByRole('button', { name: 'ログインし直す' }).waitFor({ state: 'detached' });
+
   // 6h. サーバーにつながらないとき、理由が出て、入力は消えない
   await go(page, '/products/new');
   // 画面のプログラム（/src/api/…）は止めず、API への通信だけを止める
