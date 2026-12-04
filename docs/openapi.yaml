@@ -470,6 +470,34 @@ paths:
         '403': { $ref: '#/components/responses/NoShop' }
         '404': { description: 見つからない（ほかのお店の回も）, content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } } }
 
+  /api/stocktakes/{id}/advice:
+    post:
+      tags: [棚卸し]
+      summary: ズレの原因を AI に聞く（S11・F11。2026-12-04 追加）
+      description: |
+        ズレのあった商品（ズレの金額の大きい順に 20 まで）と、その商品の棚卸しの日の前 60 日の入出荷の記録（1 商品 50 件まで）を Claude に渡し、
+        商品ごとに原因の候補（1〜3 個）と確かめることを受け取って保存する。AI は候補を出すだけで、在庫・記録は変えない。
+        上限：1 回の棚卸しで 3 回、お店ごとに月（日本時間）20 回、アプリ全体の月の料金（円）。数は環境変数で変えられる。
+        AI が失敗したときは保存せず、回数も減らさない（使用量は記録する）。
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: integer }
+      responses:
+        '201':
+          description: 保存した答え
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/StocktakeAdvice' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/NoShop' }
+        '404': { description: 見つからない（ほかのお店の回も）, content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } } }
+        '422': { description: NO_DIFF（ズレのない棚卸しには使えません）, content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } } }
+        '429': { description: AI_LIMIT（この棚卸しで／今月 AI に聞けるのは N 回までです）, content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } } }
+        '502': { description: AI_FAILED（AI が答えられませんでした。時間切れ・断った・答えの形が違う）, content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } } }
+        '503': { description: AI_UNAVAILABLE（AI の機能は今使えません）・AI_CAP_REACHED（今月の AI の機能の上限に達しました）, content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } } }
+
   /api/exports/products.csv:
     get:
       tags: [書き出し]
@@ -760,6 +788,52 @@ components:
               diff_value: { type: [integer, 'null'] }
               note: { type: [string, 'null'] }
               movement_id: { type: integer }
+        advices: { type: array, items: { $ref: '#/components/schemas/StocktakeAdvice' }, description: 詳細だけ。その回の AI の答え（新しい順） }
+        previous_advices:
+          type: array
+          description: 詳細だけ。商品ごとに、この回より前で AI の答えがあるいちばん新しい回の答えの title
+          items:
+            type: object
+            properties:
+              product_id: { type: integer }
+              stocktake_id: { type: integer }
+              business_date: { type: string, format: date }
+              created_at: { type: string, format: date-time }
+              titles: { type: array, items: { type: string } }
+        advice_remaining:
+          type: object
+          description: 詳細だけ。AI に聞ける残りの回数
+          properties:
+            stocktake: { type: integer }
+            month: { type: integer }
+
+    StocktakeAdvice:
+      type: object
+      required: [id, model, created_at, summary, items, omitted_count]
+      properties:
+        id: { type: integer }
+        model: { type: string, description: 実際に答えたモデル }
+        created_at: { type: string, format: date-time }
+        summary: { type: string, maxLength: 100 }
+        omitted_count: { type: integer, description: 20 を超えて AI に渡さなかった商品の数 }
+        items:
+          type: array
+          items:
+            type: object
+            properties:
+              product_id: { type: integer }
+              product_code: { type: string }
+              product_name: { type: string }
+              causes:
+                type: array
+                maxItems: 3
+                items:
+                  type: object
+                  properties:
+                    title: { type: string, maxLength: 30 }
+                    reason: { type: string, maxLength: 200 }
+                    check: { type: string, maxLength: 200 }
+                    repeated: { type: boolean, description: 前の回の同じ商品の答えに同じ title があった }
 
     Error:
       type: object

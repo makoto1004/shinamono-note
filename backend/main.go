@@ -155,6 +155,7 @@ func newHandler(db *sql.DB, cfg config, a authenticator, shop shopResolver) http
 	mux.HandleFunc("POST /api/stocktakes", m.createStocktake)
 	mux.HandleFunc("GET /api/stocktakes", m.listStocktakes)
 	mux.HandleFunc("GET /api/stocktakes/{id}", m.getStocktake)
+	mux.HandleFunc("POST /api/stocktakes/{id}/advice", m.createAdvice)
 	mux.HandleFunc("GET /api/exports/sales.csv", m.exportSalesCSV)
 	mux.HandleFunc("GET /api/exports/movements.csv", m.exportMovementsCSV)
 	api := requireIdentity(a, shop, mux)
