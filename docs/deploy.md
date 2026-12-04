@@ -194,7 +194,7 @@ pwsh deploy/build.ps1
 
 - 費用：無料。
 - 確かめ方：最後に「できました：shinamono-<日時>.tar.gz（○ MB）」と出て、`deploy/out/` にファイルができる。値が足りないと、ビルドが理由を出して止まる。
-- tar.gz の中身（直下）：`api`（API の実行ファイル）・`web/`（画面）・`compose.prod.yaml`・`Caddyfile`・`backend.Dockerfile`・`migrations/`（0001〜0003 の SQL）・`backup.sh`・`.dockerignore`。**`.env.prod` は入っていない**（サーバーの中だけに置く）。
+- tar.gz の中身（直下）：`api`（API の実行ファイル）・`web/`（画面）・`compose.prod.yaml`・`Caddyfile`・`backend.Dockerfile`・`migrations/`（0001〜0004 の SQL）・`backup.sh`・`.dockerignore`。**`.env.prod` は入っていない**（サーバーの中だけに置く）。
 
 ---
 
@@ -247,7 +247,7 @@ cd ~/shinamono
 docker compose -f compose.prod.yaml up -d --build
 ```
 
-- 初回は、データベースの箱を作って、`migrations/` の SQL（0001〜0003）が自動で流れる。API の箱は、送った `api` を入れるだけなので速い。
+- 初回は、データベースの箱を作って、`migrations/` の SQL（0001〜0004）が自動で流れる。API の箱は、送った `api` を入れるだけなので速い。
 - **注意：SQL が自動で流れるのは、データベースが最初に作られるときだけ。** 将来 0003 以降の SQL を足したときは、自動では流れない。手で流す（手順 9-2）。
 - 費用：無料（サーバーの月額に含まれる）。
 - 確かめ方：
@@ -416,6 +416,7 @@ docker compose -f compose.prod.yaml restart caddy
 
 - SQL が自動で流れるのは、データベースが最初に作られるときだけ。**将来、`database/migrations` に 0003 以降が増えたら、手で流す。**
 - （2026-12-03）0003_stocktake.sql（棚卸し）は `build.ps1` の一覧に足してある。0001・0002 だけで作ったサーバーでは、下の手順で `migrations/0003_stocktake.sql` を 1 回だけ流す。**順番は「展開 → 控え → SQL → `up -d --build`」**（9-1 の 3 の前に行う）。
+- （2026-12-04）0004_stocktake_advice.sql（AI の答えと使用量）も同じ。0003 のあとに、同じ手順で 1 回だけ流す。
 - 開発用のデータベース（`compose.yaml` の箱がもうある PC）も、同じく 0003 を手で 1 回流す。
 - まず `build.ps1` の中の `foreach ($m in ...)` の一覧に、新しい SQL のファイル名を足してから、手順 9-1 で送る（足さないと tar.gz に入らない）。
 - 送って展開したあと、サーバーで 1 回だけ流す。**流す前に、手順 7-1 の `bash ~/shinamono/backup.sh` で控えを取る。**

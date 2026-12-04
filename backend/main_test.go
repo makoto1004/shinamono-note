@@ -23,7 +23,7 @@ var (
 	testShopID     int64 // ログインの代わりに使うお店
 	otherShopID    int64 // となりのお店（データが混ざらないかを確かめる）
 	testUserSub    = "00000000-0000-4000-8000-000000000001"
-	migrationFiles = []string{"../database/migrations/0001_init.sql", "../database/migrations/0002_feedback.sql", "../database/migrations/0003_stocktake.sql"}
+	migrationFiles = []string{"../database/migrations/0001_init.sql", "../database/migrations/0002_feedback.sql", "../database/migrations/0003_stocktake.sql", "../database/migrations/0004_stocktake_advice.sql"}
 )
 
 func TestMain(m *testing.M) {
@@ -42,7 +42,7 @@ func TestMain(m *testing.M) {
 	os.Exit(code)
 }
 
-// sorosoro_test を消して作り直し、0001・0002・0003 の SQL を流して、お店を 2 つ入れる
+// sorosoro_test を消して作り直し、0001〜0004 の SQL を流して、お店を 2 つ入れる
 func resetTestDB(base string) error {
 	admin, err := sql.Open("postgres", base)
 	if err != nil {
@@ -83,7 +83,7 @@ func resetTestDB(base string) error {
 // テストごとに商品を空にする（記録は消せないので、テストの間は TRUNCATE で表ごと空にする）
 func clearProducts(t *testing.T) {
 	t.Helper()
-	if _, err := testDB.Exec(`TRUNCATE stocktake_items, stocktakes, stock_movements, products RESTART IDENTITY`); err != nil {
+	if _, err := testDB.Exec(`TRUNCATE stocktake_advices, ai_usages, stocktake_items, stocktakes, stock_movements, products RESTART IDENTITY`); err != nil {
 		t.Fatal(err)
 	}
 }

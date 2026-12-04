@@ -61,7 +61,7 @@ Copy-Lf (Join-Path $deploy '.dockerignore') (Join-Path $stage '.dockerignore')
 Copy-Lf (Join-Path $deploy 'Caddyfile') (Join-Path $stage 'Caddyfile')
 Copy-Lf (Join-Path $deploy 'compose.prod.yaml') (Join-Path $stage 'compose.prod.yaml')
 Copy-Lf (Join-Path $backend 'Dockerfile') (Join-Path $stage 'backend.Dockerfile')
-foreach ($m in '0001_init.sql', '0002_feedback.sql', '0003_stocktake.sql') {
+foreach ($m in '0001_init.sql', '0002_feedback.sql', '0003_stocktake.sql', '0004_stocktake_advice.sql') {
     Copy-Lf (Join-Path $root "database/migrations/$m") (Join-Path $stage "migrations/$m")
 }
 
