@@ -4,6 +4,8 @@
 #    （Docker と、動いている PostgreSQL のサービス・開発用の DB は使わない。パスワードも使わない）
 # 2. Go の API を 127.0.0.1:8091 で、Vite を 127.0.0.1:5181 で起動する（ふだんの 8080・5180 と重ならない）
 # 3. e2e/check.mjs を動かし、終わったら全部止めて、一時的な DB を消す
+# 別のスクリプトを動かすときは、名前を渡す（例：pwsh frontend/e2e/run.ps1 screens.mjs ＝ 資料用の画面の写真。2026-12-05）
+param([string]$Script = 'check.mjs')
 $ErrorActionPreference = 'Stop'
 $root = Split-Path (Split-Path $PSScriptRoot -Parent) -Parent
 $pgPort = 55433
@@ -84,7 +86,7 @@ try {
     }
 
     $env:E2E_BASE = 'http://127.0.0.1:5181'
-    node "$root/frontend/e2e/check.mjs"
+    node "$root/frontend/e2e/$Script"
     $code = $LASTEXITCODE
 } finally {
     if ($vite) { & taskkill /PID $vite.Id /T /F 2>&1 | Out-Null }
