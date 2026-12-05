@@ -19,6 +19,8 @@ export type Product = {
   costPrice: number | null;
   // 売値（税込）。2026-11-28 追加
   salePrice: number | null;
+  // 商品の絵（2026-12-05 追加）。null は絵なし。値の一覧は productIcons.ts
+  icon: string | null;
   active: boolean;
   // 発注済みの印（R9）。'2026-11-18' の形（この端末の日付）。印がなければ null
   orderedAt: string | null;
@@ -68,6 +70,8 @@ export type ProductInput = {
   supplier: string;
   costPrice: string;
   salePrice: string;
+  // 商品の絵。'' は絵なし
+  icon: string;
 };
 
 // form は、項目に結びつかないエラー（サーバーにつながらないなど）
@@ -118,6 +122,7 @@ function toProduct(p: ApiProduct): Product {
     supplier: p.supplier ?? '',
     costPrice: p.cost_price,
     salePrice: p.sale_price,
+    icon: p.icon,
     active: p.status === 'active',
     orderedAt: p.ordered_at ? localDateTime(p.ordered_at).slice(0, 10) : null,
     orderCanceledAt: p.order_canceled_at ? localDateTime(p.order_canceled_at).slice(0, 10) : null,
@@ -151,6 +156,7 @@ const FIELD_NAME: Record<string, keyof FieldErrors> = {
   supplier: 'supplier',
   cost_price: 'costPrice',
   sale_price: 'salePrice',
+  icon: 'icon',
   quantity: 'quantity',
   product_id: 'productId',
   kind: 'kind',
@@ -190,6 +196,7 @@ function productBody(input: ProductInput) {
     supplier: input.supplier.trim() || null,
     cost_price: input.costPrice.trim() ? parseCount(input.costPrice) : null,
     sale_price: input.salePrice.trim() ? parseCount(input.salePrice) : null,
+    icon: input.icon || null,
   };
 }
 
@@ -541,6 +548,7 @@ export function productToInput(p: Product): ProductInput {
     supplier: p.supplier,
     costPrice: p.costPrice === null ? '' : String(p.costPrice),
     salePrice: p.salePrice === null ? '' : String(p.salePrice),
+    icon: p.icon ?? '',
   };
 }
 

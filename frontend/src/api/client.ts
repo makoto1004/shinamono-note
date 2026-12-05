@@ -104,6 +104,8 @@ export type ApiProduct = {
   supplier: string | null;
   cost_price: number | null;
   sale_price: number | null;
+  // 商品の絵（2026-12-05 追加）。null は絵なし
+  icon: string | null;
   status: 'active' | 'ended';
   ordered_at: string | null;
   order_canceled_at: string | null;

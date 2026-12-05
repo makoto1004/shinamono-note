@@ -3,7 +3,7 @@ import { useNavigate } from 'react-router-dom';
 import ProductForm from '../components/ProductForm';
 import { useStore } from '../store';
 
-const EMPTY = { code: '', name: '', stock: '0', reorderPoint: '0', supplier: '', costPrice: '', salePrice: '' };
+const EMPTY = { code: '', name: '', stock: '0', reorderPoint: '0', supplier: '', costPrice: '', salePrice: '', icon: '' };
 
 export default function ProductNewPage() {
   const { addProduct } = useStore();

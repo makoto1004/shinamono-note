@@ -6,7 +6,7 @@
   "scripts": {
     "dev": "vite",
     "build": "node scripts/check-build-env.mjs && tsc -b && vite build",
-    "test": "node --test \"src/auth/*.test.ts\" \"src/api/*.test.ts\" \"scripts/*.test.mjs\"",
+    "test": "node --test \"src/auth/*.test.ts\" \"src/api/*.test.ts\" \"src/productIcons.test.ts\" \"scripts/*.test.mjs\"",
     "lint": "oxlint",
     "preview": "vite preview"
   },
