@@ -615,7 +615,7 @@ components:
 
     Product:
       type: object
-      required: [id, code, name, stock, reorder_point, supplier, cost_price, sale_price, stock_value, status, is_low, ordered_at, order_canceled_at, order_state, created_at, updated_at]
+      required: [id, code, name, stock, reorder_point, supplier, cost_price, sale_price, icon, stock_value, status, is_low, ordered_at, order_canceled_at, order_state, created_at, updated_at]
       properties:
         id: { type: integer }
         code: { type: string, maxLength: 32 }
@@ -625,6 +625,7 @@ components:
         supplier: { type: [string, 'null'], maxLength: 100 }
         cost_price: { type: [integer, 'null'], minimum: 0, maximum: 9999999 }
         sale_price: { type: [integer, 'null'], minimum: 0, maximum: 9999999, description: 売値（税込）。2026-11-28 追加 }
+        icon: { $ref: '#/components/schemas/ProductIcon' }
         order_canceled_at:
           type: [string, 'null']
           format: date-time
@@ -671,6 +672,12 @@ components:
         supplier: { type: [string, 'null'], maxLength: 100 }
         cost_price: { type: [integer, 'null'], minimum: 0, maximum: 9999999 }
         sale_price: { type: [integer, 'null'], minimum: 0, maximum: 9999999 }
+        icon: { $ref: '#/components/schemas/ProductIcon' }
+
+    ProductIcon:
+      type: [string, 'null']
+      enum: [blend, decaf, hojicha, giftbox, filter, sweets, '', null]
+      description: 商品の絵（2026-12-05 追加）。null・空文字は絵なし（保存すると null）。ほかの値は 422 VALIDATION（fields.icon）
 
     ProductUpdate:
       type: object
@@ -684,6 +691,7 @@ components:
         supplier: { type: [string, 'null'], maxLength: 100 }
         cost_price: { type: [integer, 'null'], minimum: 0, maximum: 9999999 }
         sale_price: { type: [integer, 'null'], minimum: 0, maximum: 9999999 }
+        icon: { $ref: '#/components/schemas/ProductIcon' }
 
     StockMovementKind:
       type: string

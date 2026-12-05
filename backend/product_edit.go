@@ -141,6 +141,13 @@ func (h *productHandler) update(w http.ResponseWriter, r *http.Request) {
 			}
 			checkInt(f, key, n, "売値", 0, 9999999, false)
 			set(key, n)
+		case "icon": // 商品の絵（2026-12-05 追加）。null・空文字で絵なしにできる
+			var s *string
+			if json.Unmarshal(val, &s) != nil {
+				f[key] = "絵は一覧の中から選んでください"
+				continue
+			}
+			set(key, checkIcon(f, s))
 		case "stock":
 			f[key] = "在庫数は、入荷・出荷の記録で変えてください"
 		case "status":
