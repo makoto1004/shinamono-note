@@ -48,6 +48,12 @@ try {
     "== 0001 のテスト（0003 のあと）"; Invoke-Psql 't3' @('-f', "$root/database/tests/0001_constraints_test.sql")
     "== 0002 のテスト（0003 のあと）"; Invoke-Psql 't3' @('-f', "$root/database/tests/0002_feedback_test.sql")
     "== 0003 のテスト"; Invoke-Psql 't3' @('-f', "$root/database/tests/0003_stocktake_test.sql")
+    # 0005（商品の絵の欄）を足した DB でも、前のテストが通ることを確かめる（2026-12-05。0004 は AI の作業のブランチで使う番号）
+    Invoke-Psql 'postgres' @('-c', 'CREATE DATABASE t5')
+    Invoke-Psql 't5' @('-f', "$root/database/migrations/0001_init.sql", '-f', "$root/database/migrations/0002_feedback.sql", '-f', "$root/database/migrations/0003_stocktake.sql", '-f', "$root/database/migrations/0005_product_icon.sql")
+    "== 0001 のテスト（0005 のあと）"; Invoke-Psql 't5' @('-f', "$root/database/tests/0001_constraints_test.sql")
+    "== 0003 のテスト（0005 のあと）"; Invoke-Psql 't5' @('-f', "$root/database/tests/0003_stocktake_test.sql")
+    "== 0005 のテスト"; Invoke-Psql 't5' @('-f', "$root/database/tests/0005_product_icon_test.sql")
     $code = 0
 } finally {
     if ($started) { & "$bin\pg_ctl.exe" stop -D $data -m immediate -w | Out-Null }

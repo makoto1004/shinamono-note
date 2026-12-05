@@ -23,7 +23,7 @@ var (
 	testShopID     int64 // ログインの代わりに使うお店
 	otherShopID    int64 // となりのお店（データが混ざらないかを確かめる）
 	testUserSub    = "00000000-0000-4000-8000-000000000001"
-	migrationFiles = []string{"../database/migrations/0001_init.sql", "../database/migrations/0002_feedback.sql", "../database/migrations/0003_stocktake.sql"}
+	migrationFiles = []string{"../database/migrations/0001_init.sql", "../database/migrations/0002_feedback.sql", "../database/migrations/0003_stocktake.sql", "../database/migrations/0005_product_icon.sql"}
 )
 
 func TestMain(m *testing.M) {

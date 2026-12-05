@@ -296,3 +296,10 @@ docker compose exec db psql -U sorosoro -d sorosoro -c '\d stock_movements'
 - `stocktakes`（棚卸しの回）：お店・棚卸しの日・数えた商品の数・ズレのあった商品の数・ロスの合計・仕入れ価格がない商品の数・メモ・記録した人・日時。
 - `stocktake_items`（ズレのあった商品だけ）：帳簿の数・数えた数・ズレ（＝数えた数 − 帳簿、0 は入らない）・その時の仕入れ価格・ズレの金額（＝ズレ × 仕入れ価格、仕入れ価格がなければ空）・原因のメモ・つながる履歴の行（1 つだけ）。同じ回に同じ商品は 1 行。ほかのお店の商品は入らない。
 - 2 つの表は追加だけ。直す・消すはトリガーで止める。
+
+## 13. 商品の絵（2026-12-05、0005_product_icon.sql）
+
+- products に `icon`（文字・空でよい）。商品一覧の行の左に出す絵。値は `blend`・`decaf`・`hojicha`・`giftbox`・`filter`・`sweets` のどれかか、空（絵なし）。
+- 値の確かめは API（Go）で行い、データベースには制約を付けない（絵を足すたびに移行ファイルを作らずに済むように）。
+- 番号が 0004 でないのは、AI の作業のブランチ（`feature/stocktake-ai`）が 0004 を使っているため。
+- 見本のデータの絵は `database/seed/sample_icons.sql`（0005 と sample_data.sql のあとに流す）。提出用の schema.sql（0001 ＋ sample_data.sql）には入れない。
