@@ -274,6 +274,32 @@ try {
   await page.getByText('の販売を再開しました').waitFor();
   check('再開すると一覧に戻る', (await item('CF-003').count()) === 1);
 
+  // 6f2. 商品の絵（2026-12-05）：登録で選ぶ → 一覧の行の左に出る。「絵なし」に戻すと名前の 1 文字の丸。キーボードでも選べる
+  await go(page, '/products/new');
+  await page.locator('#name').fill('バターサブレ');
+  await page.locator('#code').fill('SW-001');
+  await page.locator('#stock').fill('6');
+  await page.locator('#reorderPoint').fill('2');
+  await page.getByRole('radio', { name: '焼き菓子' }).check();
+  await page.getByRole('button', { name: '登録する' }).click();
+  await item('SW-001').waitFor();
+  check('選んだ絵が一覧に出る', (await item('SW-001').locator('img.product-icon[src="/icons/products/sweets.webp"]').count()) === 1);
+  await item('SW-001').locator('.name').click();
+  check('編集の画面で選んだ絵が選ばれている', await page.getByRole('radio', { name: '焼き菓子' }).isChecked());
+  await page.getByRole('radio', { name: '絵なし' }).check();
+  await page.getByRole('button', { name: '保存する' }).click();
+  await item('SW-001').waitFor();
+  check('「絵なし」に戻すと絵が消える', (await item('SW-001').locator('img.product-icon').count()) === 0);
+  check('絵なしは名前の 1 文字の丸', (await item('SW-001').locator('.product-icon-none').innerText()) === 'バ');
+  await item('SW-001').locator('.name').click();
+  await page.getByRole('radio', { name: '絵なし' }).focus();
+  await page.keyboard.press('ArrowLeft');
+  check('矢印キーで絵を選び直せる', await page.getByRole('radio', { name: '焼き菓子' }).isChecked());
+  await page.getByRole('button', { name: '保存する' }).click();
+  await item('SW-001').waitFor();
+  check('キーボードで選んだ絵が保存される', (await item('SW-001').locator('img.product-icon[src="/icons/products/sweets.webp"]').count()) === 1);
+  if (process.env.E2E_SHOTS) await page.screenshot({ path: `${process.env.E2E_SHOTS}/list-1280.png`, fullPage: true });
+
   // 6g. 再読み込みしてログインし直しても、データが残っている（データベースに保存されている）
   await login(page);
   await item('CF-003').waitFor();
@@ -521,12 +547,16 @@ try {
       if (path === '/moves/bulk') await sp.locator('.bulk-search').fill('豆');
       const w = await sp.evaluate(() => document.documentElement.scrollWidth);
       check(`幅 ${width}px：${path}`, w <= width, `scrollWidth ${w}`);
+      // E2E_SHOTS（フォルダ）を付けて動かすと、絵の見え方を確かめる画面写真を残す（2026-12-05）
+      if (process.env.E2E_SHOTS && (path === '/products' || path === '/products/new')) {
+        await sp.screenshot({ path: `${process.env.E2E_SHOTS}/${width}${path.replaceAll('/', '-')}.png`, fullPage: true });
+      }
       if (width !== 375) continue;
       // 押せる所の高さは 44px 以上（画面設計書 4 章）
       const low = await sp.evaluate(() => [...document.querySelectorAll('button, a, input, select')]
         .filter((el) => el.offsetParent !== null && !el.closest('.product-title') && !el.closest('.hint'))
         // チェックボックスは、包んでいるラベル全体を押せるので、ラベルの高さで測る
-        .filter((el) => (el.matches('input[type=checkbox]') && el.closest('label') ? el.closest('label') : el).getBoundingClientRect().height < 44)
+        .filter((el) => (el.matches('input[type=checkbox], input[type=radio]') && el.closest('label') ? el.closest('label') : el).getBoundingClientRect().height < 44)
         .map((el) => (el.textContent || el.getAttribute('aria-label') || el.tagName).trim().slice(0, 12)));
       check(`高さ 44px 以上：${path}`, low.length === 0, low.join('・'));
     }

@@ -1,6 +1,7 @@
 // 商品の入力欄（登録と編集で共通）。編集では在庫数を入れさせない（R3）
 import { useState, type FormEvent } from 'react';
 import type { FieldErrors, ProductInput } from '../store';
+import { PRODUCT_ICONS, iconSrc } from '../productIcons';
 
 type Props = {
   initial: ProductInput;
@@ -54,6 +55,33 @@ export default function ProductForm({ initial, showStock, submitLabel, onSubmit 
         <p className="error-summary" role="alert">{errors.form ?? '入力を直してください。保存はしていません。'}</p>
       )}
       {field('name', '商品名', { required: true })}
+      {/* 商品の絵（2026-12-05）。6 枚と「絵なし」から 1 つ。ラジオボタンなので矢印キーでも選べる */}
+      <fieldset className={`field icon-picker ${errors.icon ? 'has-error' : ''}`} aria-describedby={errors.icon ? 'icon-error' : 'icon-hint'}>
+        <legend>
+          絵<span className="opt">任意</span>
+        </legend>
+        <div className="icon-options">
+          {[...PRODUCT_ICONS, { key: '', label: '絵なし' }].map((o) => (
+            <label key={o.key || 'none'} className={`icon-option ${input.icon === o.key ? 'on' : ''}`}>
+              <input
+                type="radio"
+                name="icon"
+                value={o.key}
+                checked={input.icon === o.key}
+                onChange={() => setInput({ ...input, icon: o.key })}
+              />
+              {o.key ? (
+                <img src={iconSrc(o.key) ?? ''} alt="" width={48} height={48} />
+              ) : (
+                <span className="icon-none-mark" aria-hidden="true">―</span>
+              )}
+              <span className="icon-label">{o.label}</span>
+            </label>
+          ))}
+        </div>
+        {!errors.icon && <p className="hint" id="icon-hint">商品一覧の行の左に出ます</p>}
+        {errors.icon && <p className="error" id="icon-error">{errors.icon}</p>}
+      </fieldset>
       {field('code', '商品コード', { required: true, hint: 'お店で決めるコード。ほかの商品と同じにはできません' })}
       {showStock && field('stock', '最初の在庫数', { required: true, inputMode: 'numeric', hint: '今ある数。あとから増やす・減らすときは「入出荷」で記録します' })}
       {field('reorderPoint', '発注点', { required: true, inputMode: 'numeric', hint: 'この数以下になったら「残り少ない」と表示します。目安：1 日に売れる数 × 届くまでの日数 ＋ 予備（例：2 × 3 ＋ 4 ＝ 10）' })}
