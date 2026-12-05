@@ -4,6 +4,7 @@ import { Link, useNavigate } from 'react-router-dom';
 import { orderState, stockValue, useStore, yen, type OrderState, type Product } from '../store';
 import { EmptyState } from '../components/Illust';
 import CsvExportButton from '../components/CsvExportButton';
+import ProductIcon from '../components/ProductIcon';
 import { jstToday } from '../jst';
 
 // 在庫の棒（画面設計 5-2）：上限は「発注点 × 3」（在庫がそれより多ければ在庫の数）。縦の線が発注点の位置
@@ -126,6 +127,7 @@ export default function ProductListPage() {
                 className={`product state-${state} ${p.active ? '' : 'ended'}`}
                 onClick={() => openEdit(p)}
               >
+                <ProductIcon icon={p.icon} name={p.name} size={48} />
                 <div className="product-main">
                   <div className="product-title">
                     <span className="code">{p.code}</span>
