@@ -5,6 +5,7 @@
 import { createContext, useCallback, useContext, useState, type ReactNode } from 'react';
 import { api, download, type ApiStocktake, type ApiError, type ApiResult, type ApiMovement, type ApiProduct } from './api/client';
 import { authConfigFromEnv, buildLogoutUrl, clearToken, startLogin } from './auth/auth.ts';
+import { iconForInput } from './productIcons';
 
 // ログインの設定。import.meta.env はここだけで読み、auth.ts には引数で渡す
 export const authConfig = authConfigFromEnv(import.meta.env, globalThis.location.origin);
@@ -548,7 +549,7 @@ export function productToInput(p: Product): ProductInput {
     supplier: p.supplier,
     costPrice: p.costPrice === null ? '' : String(p.costPrice),
     salePrice: p.salePrice === null ? '' : String(p.salePrice),
-    icon: p.icon ?? '',
+    icon: iconForInput(p.icon),
   };
 }
 

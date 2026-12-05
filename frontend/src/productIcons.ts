@@ -18,6 +18,11 @@ export function iconSrc(icon: string | null): string | null {
   return `/icons/products/${icon}.webp`;
 }
 
+// 編集の欄に入れる値。一覧にない値（DB を手で書いた・絵を減らした）は「絵なし」で開き、保存が 422 で止まらないようにする
+export function iconForInput(icon: string | null): string {
+  return icon && iconSrc(icon) ? icon : '';
+}
+
 // 絵なしの丸に出す 1 文字（絵文字などを途中で割らないよう、文字ごとに数える）
 export function initialOf(name: string): string {
   return Array.from(name.trim())[0] ?? '？';
