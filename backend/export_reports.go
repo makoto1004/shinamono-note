@@ -10,12 +10,12 @@ import (
 	"strings"
 )
 
-var salesCSVHeader = []string{"月", "商品コード", "商品名", "販売数", "売上", "仕入れの合計", "粗利"}
+var salesCSVHeader = []string{"月", "商品コード", "商品名", "販売数", "売上", "原価", "粗利"}
 
 var movementCSVHeader = []string{"記録した日時", "営業日", "種類", "商品コード", "商品名", "数", "記録後の在庫", "訂正", "メモ"}
 
 // 棚卸し（2026-12-03 追加）の「数」はズレ（例 -2）。記録後の在庫は数えた数
-var kindCSVLabel = map[string]string{"initial": "登録", "in": "入荷", "out": "出荷", "count": "棚卸し"}
+var kindCSVLabel = map[string]string{"initial": "登録", "in": "入荷", "out": "出荷", "damage": "破損", "count": "棚卸し"}
 
 // 月を読んで確かめる。だめなら 422 を返して false
 func monthParam(w http.ResponseWriter, r *http.Request) (string, bool) {
@@ -82,7 +82,7 @@ func (h *movementHandler) exportMovementsCSV(w http.ResponseWriter, r *http.Requ
 
 func movementCSVRow(m movementJSON) []string {
 	qty := m.Quantity
-	if m.Kind == "out" {
+	if isOutgoing(m.Kind) {
 		qty = -qty
 	}
 	if m.Kind == "count" && m.CountDiff != nil {

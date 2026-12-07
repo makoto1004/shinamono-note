@@ -242,3 +242,73 @@ func TestCorrectCopiesPrice(t *testing.T) {
 		t.Errorf("A が売上に残っています：%+v", it)
 	}
 }
+func TestSalesUsesPriceAtSale(t *testing.T) {
+	clearProducts(t)
+	p := createProduct(t, `{"code":"A","name":"豆","initial_stock":10,"reorder_point":1,"cost_price":600,"sale_price":1000}`)
+	postMovement(t, fmt.Sprintf(`{"product_id":%d,"kind":"out","quantity":2}`, p.ID))
+	doRequest(t, http.MethodPatch, productPath(p.ID, ""), `{"sale_price":1500,"cost_price":900}`)
+	it := salesItemOf(getSales(t, thisMonth()), p.ID)
+	if it == nil || it.Sales == nil || *it.Sales != 2000 || it.Cost == nil || *it.Cost != 1200 {
+		t.Fatalf("値段を変えたら売上が変わりました：%+v", it)
+	}
+	// 変えたあとの出荷は新しい値段
+	postMovement(t, fmt.Sprintf(`{"product_id":%d,"kind":"out","quantity":1}`, p.ID))
+	it = salesItemOf(getSales(t, thisMonth()), p.ID)
+	if it == nil || it.Quantity != 3 || *it.Sales != 3500 || *it.Cost != 2100 {
+		t.Errorf("新しい値段の出荷が足されていません：%+v", it)
+	}
+}
+
+func TestSalesDamageNotCounted(t *testing.T) {
+	clearProducts(t)
+	p := createProduct(t, `{"code":"A","name":"豆","initial_stock":10,"reorder_point":1,"cost_price":600,"sale_price":1000}`)
+	postMovement(t, fmt.Sprintf(`{"product_id":%d,"kind":"out","quantity":1}`, p.ID))
+	postMovement(t, fmt.Sprintf(`{"product_id":%d,"kind":"damage","quantity":4}`, p.ID))
+	rep := getSales(t, thisMonth())
+	it := salesItemOf(rep, p.ID)
+	if it == nil || it.Quantity != 1 || *it.Sales != 1000 || rep.Total.Sales != 1000 {
+		t.Errorf("破損が売上に入っています：%+v 合計 %d", it, rep.Total.Sales)
+	}
+}
+
+func TestSalesMixedMissingPrice(t *testing.T) {
+	clearProducts(t)
+	p := createProduct(t, `{"code":"A","name":"豆","initial_stock":10,"reorder_point":1}`)
+	q := createProduct(t, `{"code":"B","name":"茶","initial_stock":10,"reorder_point":1,"cost_price":100,"sale_price":300}`)
+	postMovement(t, fmt.Sprintf(`{"product_id":%d,"kind":"out","quantity":1}`, p.ID)) // 値段なしで売れた
+	doRequest(t, http.MethodPatch, productPath(p.ID, ""), `{"sale_price":1000,"cost_price":600}`)
+	postMovement(t, fmt.Sprintf(`{"product_id":%d,"kind":"out","quantity":1}`, p.ID)) // 値段を入れてから売れた
+	postMovement(t, fmt.Sprintf(`{"product_id":%d,"kind":"out","quantity":2}`, q.ID))
+	rep := getSales(t, thisMonth())
+	it := salesItemOf(rep, p.ID)
+	if it == nil || it.Quantity != 2 || it.Sales != nil || it.Cost != nil || it.GrossProfit != nil {
+		t.Errorf("値段のない記録がある商品は「―」になるはず：%+v", it)
+	}
+	if rep.MissingSalePrice != 1 || rep.MissingCostPrice != 1 {
+		t.Errorf("値段のない商品の数が違います：%d %d", rep.MissingSalePrice, rep.MissingCostPrice)
+	}
+	if rep.Total.Sales != 600 || rep.Total.Cost != 200 || rep.Total.GrossProfit != 400 {
+		t.Errorf("合計は値段がそろった商品だけのはず：%+v", rep.Total)
+	}
+}
+func TestExportMovementsDamage(t *testing.T) {
+	clearProducts(t)
+	p := createProduct(t, `{"code":"A","name":"豆","initial_stock":10,"reorder_point":1}`)
+	postMovement(t, fmt.Sprintf(`{"product_id":%d,"kind":"damage","quantity":2}`, p.ID))
+	rec := doRequest(t, http.MethodGet, "/api/exports/movements.csv?month="+thisMonth(), "")
+	if rec.Code != http.StatusOK {
+		t.Fatalf("書き出せません：%d %s", rec.Code, rec.Body.String())
+	}
+	found := false
+	for _, row := range readCSV(t, rec)[1:] {
+		if row[2] == "破損" {
+			found = true
+			if row[5] != "-2" {
+				t.Errorf("破損の数はマイナスのはず：%q", row)
+			}
+		}
+	}
+	if !found {
+		t.Errorf("CSV に「破損」の行がありません")
+	}
+}

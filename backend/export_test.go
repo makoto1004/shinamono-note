@@ -155,7 +155,7 @@ func TestExportSales_画面と同じ数字(t *testing.T) {
 		t.Errorf("Content-Disposition = %q", cd)
 	}
 	rows := readCSV(t, rec)
-	if strings.Join(rows[0], ",") != "月,商品コード,商品名,販売数,売上,仕入れの合計,粗利" {
+	if strings.Join(rows[0], ",") != "月,商品コード,商品名,販売数,売上,原価,粗利" {
 		t.Errorf("見出し：%q", rows[0])
 	}
 	if len(rows) != len(want.Items)+1 || len(want.Items) != 2 {
