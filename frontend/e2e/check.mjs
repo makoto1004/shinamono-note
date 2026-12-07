@@ -152,7 +152,44 @@ try {
   await page.getByRole('button', { name: 'まとめて記録する' }).click();
   await page.waitForURL(`${BASE}/products`);
   check('「1 件の破損を記録しました」・GD-102 の在庫が 7', (await page.locator('.flash').innerText()).includes('1 件の破損を記録しました') && (await page.locator('.product', { hasText: 'GD-102' }).locator('.stock-number').innerText()) === '7');
+  // 5e. 在庫なし（講師の指摘 3 回目 ⑥）：GD-101 は在庫 0。「残り少ない」ではなく「在庫なし」。まとめの行に件数
+  const gd101 = page.locator('.product', { hasText: 'GD-101' });
+  check('在庫 0 に「在庫なし」があり「残り少ない」がない', (await gd101.locator('.badge.empty-stock', { hasText: '在庫なし' }).count()) === 1 && (await gd101.locator('.badge.low').count()) === 0);
+  check('まとめの行に「在庫なし 1 件」', (await page.locator('.summary-line').innerText()).includes('在庫なし 1 件'));
+  check('在庫あり・発注点以下は「残り少ない」のまま', (await page.locator('.product', { hasText: 'GD-102' }).locator('.badge.low').count()) === 1);
+  await gd101.getByRole('button', { name: '発注済みにする' }).click();
+  await gd101.locator('.badge.waiting').waitFor();
+  check('在庫 0 で発注済みなら「在庫なし」と「入荷待ち」', (await gd101.locator('.badge.empty-stock').count()) === 1 && (await gd101.locator('.badge.waiting').count()) === 1);
+  page.once('dialog', (d) => d.accept());
+  await gd101.getByRole('button', { name: '発注を取り消す' }).click();
+  await gd101.locator('.badge.waiting').waitFor({ state: 'detached' });
 
+  // 5f. 履歴（講師の指摘 3 回目 ②④）：破損の印、前の日の分はその日の見出しの下
+  await go(page, '/history?product=3');
+  const dmg = page.locator('.history-item.damage');
+  check('履歴に「破損」の行（−2）', (await dmg.count()) === 1 && (await dmg.innerText()).includes('破損') && (await dmg.innerText()).includes('−2'));
+  const yday = new Date(Date.now() - 24 * 60 * 60 * 1000);
+  const ydayIso = new Intl.DateTimeFormat('sv-SE', { timeZone: 'Asia/Tokyo', year: 'numeric', month: '2-digit', day: '2-digit' }).format(yday);
+  const [, ym, yd] = ydayIso.split('-').map(Number);
+  await go(page, '/moves/new?product=3');
+  await page.getByRole('button', { name: /入荷（増やす）/ }).click();
+  await page.locator('#move-date').fill(ydayIso);
+  await page.locator('#quantity').fill('1');
+  await page.getByRole('button', { name: '記録する' }).click();
+  await page.locator('.flash').waitFor();
+  await go(page, '/history?product=3');
+  const ydaySection = page.locator('section.day', { has: page.locator('.day-head', { hasText: `${ym}月${yd}日` }) });
+  check('前の日の分は、その日の見出しの下（「…に記録」を添える）', (await ydaySection.locator('.history-item.in', { hasText: 'に記録' }).count()) === 1);
+
+  // 5g. 訂正で破損 → 販売（GD-102 のまとめて破損 3 を、出荷（販売）に直す）
+  await go(page, '/history?product=5');
+  await page.locator('.history-item.damage').getByRole('link', { name: '訂正' }).click();
+  check('破損の訂正は種類の初めが「破損」', (await page.getByRole('button', { name: '破損', exact: true }).getAttribute('aria-pressed')) === 'true');
+  await page.getByRole('button', { name: '出荷（販売）', exact: true }).click();
+  await page.getByRole('button', { name: '訂正する' }).click();
+  await page.waitForURL(/\/history\?product=5/);
+  await page.locator('.history-item.damage .badge.fixed').waitFor({ timeout: 15000 }).catch(() => {});
+  check('破損を販売に直せる', (await page.locator('.history-item.out', { hasText: '訂正後' }).count()) === 1 && (await page.locator('.history-item.damage .badge.fixed').count()) === 1);
   // 6. 訂正（講師の指摘 5）：S8 で正しい数を入れる → 取り消し＋訂正後、もとは訂正済みで残る
   await go(page, '/history?product=4'); // GD-101：11/11 に 5 個出荷（在庫 0）
   await page.getByRole('link', { name: '訂正' }).first().click();
@@ -259,6 +296,7 @@ try {
   const row = page.locator('.sales-table tbody tr', { hasText: 'CF-001' });
   const rowText = (await row.innerText()).replace(/\s/g, '');
   check('値段を変えても売れた時の値段で 9 個・12,636 円・粗利 5,616 円', rowText.includes('12,636円') && rowText.includes('5,616円'), rowText);
+  check('「売れた時の値段で計算します」と書いてある', await page.getByText('売れた時の値段で計算します', { exact: false }).isVisible());
   check('売値が未入力の商品の注記', await page.getByText(/売値が未入力の商品が \d+ 件/).isVisible());
   check('次の月（未来）へ進める', !(await page.getByRole('button', { name: '次の月' }).isDisabled()) || (await page.locator('.month-label').innerText()).includes(thisMonth));
   // 見本の出荷（2026 年 10 月以降）より前の月まで戻る。何年後に動かしても、見本のある月に当たらない

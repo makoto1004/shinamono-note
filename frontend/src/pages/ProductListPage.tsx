@@ -1,7 +1,7 @@
 // 商品一覧（F1・F8）。未発注・入荷待ちが目に入るようにする（R4・R9）
 import { useState, type MouseEvent } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import { orderState, stockValue, useStore, yen, type OrderState, type Product } from '../store';
+import { isOutOfStock, orderState, stockValue, useStore, yen, type OrderState, type Product } from '../store';
 import { EmptyState } from '../components/Illust';
 import CsvExportButton from '../components/CsvExportButton';
 import ProductIcon from '../components/ProductIcon';
@@ -46,6 +46,7 @@ export default function ProductListPage() {
   const waiting = active.filter((p) => orderState(p) === 'waiting').length;
   const total = active.reduce((sum, p) => sum + (stockValue(p) ?? 0), 0);
   const noPrice = active.filter((p) => p.costPrice === null).length;
+  const outOfStock = active.filter(isOutOfStock).length;
 
   const q = query.trim().toLowerCase();
   const rows = products
@@ -101,6 +102,7 @@ export default function ProductListPage() {
       <p className="summary-line">
         在庫の金額（仕入れ価格）：<strong>{yen(total)}</strong>
         {noPrice > 0 && <span className="muted">（未入力 {noPrice} 件を除く）</span>}
+        {outOfStock > 0 && <span className="empty-stock-count">在庫なし {outOfStock} 件</span>}
       </p>
       <p className="note-line">在庫は最後に出荷を記録した時点の数です。</p>
 
@@ -124,7 +126,7 @@ export default function ProductListPage() {
             return (
               <li
                 key={p.id}
-                className={`product state-${state} ${p.active ? '' : 'ended'}`}
+                className={`product state-${state} ${p.active ? '' : 'ended'} ${p.active && isOutOfStock(p) ? 'empty' : ''}`}
                 onClick={() => openEdit(p)}
               >
                 <ProductIcon icon={p.icon} name={p.name} size={48} />
@@ -132,7 +134,9 @@ export default function ProductListPage() {
                   <div className="product-title">
                     <span className="code">{p.code}</span>
                     <Link to={`/products/${p.id}/edit`} className="name" onClick={stop}>{p.name}</Link>
-                    {state === 'unordered' && <span className="badge low">残り少ない</span>}
+                    {/* 在庫 0 は「在庫なし」（残り少ないとは言葉と色で分ける。講師の指摘 3 回目 ⑥） */}
+                    {p.active && isOutOfStock(p) && <span className="badge empty-stock">在庫なし</span>}
+                    {state === 'unordered' && !isOutOfStock(p) && <span className="badge low">残り少ない</span>}
                     {state === 'waiting' && <span className="badge waiting">入荷待ち</span>}
                     {!p.active && <span className="badge ended">販売終了</span>}
                   </div>

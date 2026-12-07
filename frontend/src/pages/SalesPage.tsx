@@ -1,5 +1,6 @@
 // S9 売上・粗利（F9・R11。2026-11-28 追加、講師の指摘 6）
-// 月ごとに、出荷の数と今の売値・仕入れ価格から、商品ごとと合計の売上・原価・粗利を出す（API が計算する）
+// 月ごとに、出荷（販売）の数と売れた時の売値・仕入れ価格から、商品ごとと合計の売上・原価・粗利を出す（API が計算する）
+// 2026-12-07（講師の指摘 3 回目 ①②③）：値段は記録した時のもの。破損は数えない
 import { useEffect, useState } from 'react';
 import { api, type ApiSalesReport } from '../api/client';
 import { EmptyState } from '../components/Illust';
@@ -84,7 +85,7 @@ export default function SalesPage() {
           )}
 
           <p className="hint">
-            ※ 今の売値・仕入れ価格で計算しています（売値を変えると、前の月の数字も変わります）。出荷はすべて販売として数えます。上の合計は、売値と仕入れ価格の両方がある商品だけで出しています。
+            ※ 売れた時の値段で計算します（あとで売値を変えても、前の数字は変わりません）。破損は売上に入れません。値段は税込みの売値です。上の合計は、売値と仕入れ価格の両方がある商品だけで出しています。
             {report.missing_sale_price_count > 0 && ` 売値が未入力の商品が ${report.missing_sale_price_count} 件あります（合計に入っていません）。`}
             {report.missing_cost_price_count > 0 && ` 仕入れ価格が未入力の商品が ${report.missing_cost_price_count} 件あります（合計に入っていません）。`}
           </p>

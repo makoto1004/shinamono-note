@@ -118,6 +118,10 @@ a { color: var(--accent); }
 .product-actions { display: flex; gap: 6px; }
 .badge { display: inline-block; font-size: 0.75rem; font-weight: 700; padding: 1px 8px; border-radius: 999px; }
 .badge.low { background: var(--warn-soft); color: var(--warn); }
+/* 在庫なし：残り少ない（うすい赤）と見分けられるよう、濃い色の地に白い字（講師の指摘 3 回目 ⑥） */
+.badge.empty-stock { background: var(--ink); color: var(--surface); }
+.empty-stock-count { margin-left: 8px; font-weight: 700; color: var(--ink); }
+.product.empty .stock-number { color: var(--ink); }
 .badge.ended { background: var(--line); color: var(--muted); }
 .empty { color: var(--muted); padding: 24px 0; }
 
@@ -180,6 +184,8 @@ input, select { font: inherit; color: var(--ink); background: var(--surface); bo
 .note { width: 100%; color: var(--muted); font-size: 0.85rem; }
 .badge.kind-in, .badge.kind-initial { background: var(--ok-soft); color: var(--ok); }
 .badge.kind-out { background: var(--warn-soft); color: var(--warn); }
+/* 破損：出荷（販売）と見分ける（濃い地に白い字） */
+.badge.kind-damage { background: var(--muted); color: var(--surface); }
 
 .day { margin-bottom: 20px; }
 .day-head { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; font-size: 1rem; margin: 0 0 8px; }

@@ -6,6 +6,7 @@ import { createContext, useCallback, useContext, useState, type ReactNode } from
 import { api, download, type ApiStocktake, type ApiError, type ApiResult, type ApiMovement, type ApiProduct } from './api/client';
 import { authConfigFromEnv, buildLogoutUrl, clearToken, startLogin } from './auth/auth.ts';
 import { iconForInput } from './productIcons';
+import { isLow } from './stockLevel';
 
 // ログインの設定。import.meta.env はここだけで読み、auth.ts には引数で渡す
 export const authConfig = authConfigFromEnv(import.meta.env, globalThis.location.origin);
@@ -545,10 +546,8 @@ export function orderState(p: Product): OrderState {
   return isLow(p) ? 'unordered' : 'none';
 }
 
-// 在庫が発注点以下なら「残り少ない」（R4）
-export function isLow(p: Product): boolean {
-  return p.stock <= p.reorderPoint;
-}
+// 残り少ない・在庫なし（stockLevel.ts）
+export { isLow, isOutOfStock } from './stockLevel';
 
 export function stockValue(p: Product): number | null {
   return p.costPrice === null ? null : p.costPrice * p.stock;
