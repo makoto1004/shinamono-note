@@ -27,7 +27,8 @@
 1. **Git**：https://git-scm.com/
 2. **Node.js 24**（npm も一緒に入ります）：https://nodejs.org/
 3. **Go 1.27.4 以上**：https://go.dev/dl/
-4. **Docker Desktop**：https://www.docker.com/products/docker-desktop/ 。入れたあと起動し、左下が「Engine running」になるまで待ちます。
+4. **PowerShell 7**（`pwsh` のコマンド。7-2 のテストで使う）：https://learn.microsoft.com/ja-jp/powershell/scripting/install/installing-powershell-on-windows
+5. **Docker Desktop**：https://www.docker.com/products/docker-desktop/ 。入れたあと起動し、左下が「Engine running」になるまで待ちます。
 
 入ったかどうかは、次のコマンドで確かめます。どれも版の番号が出れば OK です。
 
@@ -36,6 +37,7 @@ git --version
 node -v
 npm -v
 go version
+pwsh --version
 docker --version
 ```
 
@@ -63,7 +65,7 @@ notepad .env
 
 | 項目 | 入れる値 | 説明 |
 | --- | --- | --- |
-| `POSTGRES_PASSWORD` | 自分で決めた文字（例：`dev-pass-1234`） | 開発用のデータベースのパスワード。本番では使いません |
+| `POSTGRES_PASSWORD` | 自分で決めた英数字（例：`devpass1234`） | 開発用のデータベースのパスワード。本番では使いません。`@` `:` `/` などの記号は `DATABASE_URL` でそのまま使えないので、英数字だけにします |
 | `POSTGRES_PORT` | `5433`（そのまま） | パソコンからデータベースにつなぐ番号。ほかの PostgreSQL と重なるときだけ変えます |
 | `DATABASE_URL` | `postgres://sorosoro:（上のパスワード）@127.0.0.1:5433/sorosoro?sslmode=disable` | API がデータベースにつなぐ先。パスワードと番号を上の 2 つと同じにします |
 | `AUTH_MODE` | `dev`（そのまま） | ログインなしの開発用で動かします。**これがないと API が起動しません** |
@@ -158,7 +160,7 @@ pwsh backend/run-tests.ps1          # API のテスト
 cd frontend
 npx tsc -b                          # 型の確かめ
 npm test                            # 画面の部品のテスト
-pwsh e2e/run.ps1                    # 画面を自動で操作する確かめ（Playwright と Chrome が必要）
+pwsh e2e/run.ps1                    # 画面を自動で操作する確かめ（先に npm install -g playwright と Google Chrome が必要）
 ```
 
 どれも最後に失敗（`FAIL`・`NG`）が出なければ OK です。

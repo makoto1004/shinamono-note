@@ -299,7 +299,7 @@ try {
   const rowText = (await row.innerText()).replace(/\s/g, '');
   check('値段を変えても売れた時の値段で 9 個・12,636 円・粗利 5,616 円', rowText.includes('12,636円') && rowText.includes('5,616円'), rowText);
   check('「売れた時の値段で計算します」と書いてある', await page.getByText('売れた時の値段で計算します', { exact: false }).isVisible());
-  check('売値が未入力の商品の注記', await page.getByText(/売値が未入力の商品が \d+ 件/).isVisible());
+  check('売れた時に売値がなかった記録の注記', await page.getByText(/売値が入っていなかった記録を含む商品が \d+ 件/).isVisible());
   check('次の月（未来）へ進める', !(await page.getByRole('button', { name: '次の月' }).isDisabled()) || (await page.locator('.month-label').innerText()).includes(thisMonth));
   // 見本の出荷（2026 年 10 月以降）より前の月まで戻る。何年後に動かしても、見本のある月に当たらない
   for (let i = 0; i < 240 && !(await page.locator('.month-label').innerText()).includes('2026年8月'); i++) {

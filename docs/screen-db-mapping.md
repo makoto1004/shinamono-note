@@ -160,7 +160,7 @@
 | 原価 | 計算：記録ごとの `quantity × stock_movements.cost_price` の和。同上 | `items[].cost` | ― | ― |
 | 粗利 | 計算：売上 − 原価 | `items[].gross_profit` | ― | ― |
 | 上の合計・粗利率 | 計算：売上と原価の両方がある商品だけの和。粗利率は画面で計算 | `total.sales`・`total.cost`・`total.gross_profit` | ― | ― |
-| 「売値が未入力の商品が N 件」 | 計算：売上が空の商品の数 | `missing_sale_price_count`・`missing_cost_price_count` | ― | ― |
+| 「売れた時に売値が入っていなかった記録を含む商品が N 件」 | 計算：売上が空の商品の数 | `missing_sale_price_count`・`missing_cost_price_count` | ― | ― |
 | ［この月を CSV で書き出す］ | 画面と同じ計算 | `GET /api/exports/sales.csv?month=` | ― | ― |
 
 ## S10 棚卸し（`/stocktake`）
