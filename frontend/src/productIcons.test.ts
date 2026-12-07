@@ -35,3 +35,16 @@ test('絵文字で始まる名前でも 1 文字を割らない', () => {
 test('名前が空なら「？」', () => {
   assert.equal(initialOf('   '), '？');
 });
+
+// 絵の一覧は画面・API・API の説明書の 3 か所で同じ並び（2026-12-07、講師の指摘 3 回目 ⑦）
+test('絵の一覧が backend/product_icon.go と docs/openapi.yaml と同じ', async () => {
+  const { readFile } = await import('node:fs/promises');
+  const root = new URL('../../', import.meta.url);
+  const keys = PRODUCT_ICONS.map((i) => i.key);
+  const go = await readFile(new URL('backend/product_icon.go', root), 'utf8');
+  const goList = go.match(/productIcons = \[\]string\{([^}]*)\}/)?.[1].split(',').map((s) => s.trim().replace(/"/g, ''));
+  assert.deepEqual(goList, keys);
+  const yaml = await readFile(new URL('docs/openapi.yaml', root), 'utf8');
+  const yamlList = yaml.match(/enum: \[(blend[^\]]*)\]/)?.[1].split(',').map((s) => s.trim()).filter((s) => /^[a-z]+$/.test(s) && s !== 'null'); // 空と null（絵なし）は除く
+  assert.deepEqual(yamlList, keys);
+});

@@ -30,6 +30,7 @@ export default function StocktakeDetailPage() {
       {st && (
         <>
           <p className="lead">{st.business_date}・数えた商品 {st.counted_count} 件・ズレ {st.diff_count} 件</p>
+          {st.note && <p className="stocktake-note">メモ：{st.note}</p>}
           <p className="summary-line">
             ロスの合計：<strong>{signedYen(st.loss_total)}</strong>
             {st.missing_cost_count > 0 && <span className="muted">（仕入れ価格がない商品 {st.missing_cost_count} 件は入っていません）</span>}

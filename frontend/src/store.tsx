@@ -7,6 +7,7 @@ import { api, download, type ApiStocktake, type ApiError, type ApiResult, type A
 import { authConfigFromEnv, buildLogoutUrl, clearToken, startLogin } from './auth/auth.ts';
 import { iconForInput } from './productIcons';
 import { isLow } from './stockLevel';
+import { checkProductLimits, parseCount } from './productLimits';
 
 // ログインの設定。import.meta.env はここだけで読み、auth.ts には引数で渡す
 export const authConfig = authConfigFromEnv(import.meta.env, globalThis.location.origin);
@@ -110,11 +111,8 @@ type BulkResult = { ok: true; count: number } | { ok: false; rowErrors: Record<n
 // 履歴は新しいものから 100 件を読む（API の 1 回の上限）
 export const MOVEMENT_LIMIT = 100;
 
-// 数の入力を読む。全角の数字・カンマも受け付ける（業務ルール 3 章）。整数でなければ null
-export function parseCount(text: string): number | null {
-  const s = text.normalize('NFKC').replace(/,/g, '').trim();
-  return /^\d+$/.test(s) ? Number(s) : null;
-}
+// 数の読み取りと入力の上限（productLimits.ts）
+export { LIMITS, parseCount } from './productLimits';
 
 const pad = (n: number) => String(n).padStart(2, '0');
 
@@ -200,7 +198,8 @@ function validateProduct(input: ProductInput, products: Product[], selfId: numbe
   if (parseCount(input.reorderPoint) === null) errors.reorderPoint = '発注点は 0 以上の整数で入れてください';
   if (input.costPrice.trim() && parseCount(input.costPrice) === null) errors.costPrice = '仕入れ価格は 0 以上の整数（円）で入れてください';
   if (input.salePrice.trim() && parseCount(input.salePrice) === null) errors.salePrice = '売値は 0 以上の整数（円）で入れてください';
-  return errors;
+  // 上限（DB・API と同じ）。ほかのエラーがある欄はそちらを先に出す
+  return { ...checkProductLimits(input, checkStock), ...errors };
 }
 
 // 商品の入力 → API に送る形（空の仕入れ先・仕入れ価格・売値は null）

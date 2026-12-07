@@ -327,6 +327,11 @@ try {
   const item =(text) => page.locator('.product', { hasText: text });
   await go(page, '/products/new');
   await page.locator('#name').fill('深煎りコーヒー豆 200g');
+  check('商品名・商品コード・仕入れ先の文字数の上限（100・32・100）', (await page.locator('#name').getAttribute('maxlength')) === '100' && (await page.locator('#code').getAttribute('maxlength')) === '32' && (await page.locator('#supplier').getAttribute('maxlength')) === '100');
+  await page.locator('#reorderPoint').fill('1000000');
+  await page.locator('#name').fill('深煎りコーヒー豆 200g');
+  await page.getByRole('button', { name: '登録する' }).click();
+  check('発注点が 999,999 を超えると欄の下にエラー', (await page.locator('#reorderPoint-error').innerText()).includes('999,999'));
   await page.locator('#code').fill('CF-001');
   await page.locator('#stock').fill('１，２３４');
   await page.locator('#reorderPoint').fill('5');
@@ -511,9 +516,12 @@ try {
   await stRows.first().waitFor();
   await row1.locator('input').fill(String(book1 - 1));
   await page.getByRole('button', { name: '確かめる' }).click();
+  check('確かめの画面に棚卸しのメモ（200 文字まで）', (await page.locator('#stocktake-note').getAttribute('maxlength')) === '200');
+  await page.locator('#stocktake-note').fill('月末の棚卸し');
   await page.getByRole('button', { name: '棚卸しを確定する' }).click();
   await page.getByText('棚卸しを記録しました').waitFor();
   check('確定すると棚卸しの記録（詳細）へ', /\/stocktakes\/\d+$/.test(page.url()), page.url());
+  check('詳細に棚卸しのメモ', (await page.locator('.stocktake-note').innerText()).includes('月末の棚卸し'));
   await page.locator('.stocktake-line').first().waitFor({ timeout: 15000 }).catch(() => {});
   check('詳細にズレのあった商品', (await page.locator('.stocktake-line').count()) === 1 && (await page.locator('.stocktake-line').innerText()).includes(row1Name));
   await go(page, '/stocktakes');
