@@ -36,8 +36,8 @@ func (in *movementCorrect) validate() map[string]string {
 		if in.ProductID == nil || *in.ProductID < 1 {
 			f["product_id"] = "正しい商品を選んでください"
 		}
-		if in.Kind == nil || (*in.Kind != "in" && *in.Kind != "out") {
-			f["kind"] = "正しい種類（入荷か出荷）を選んでください"
+		if in.Kind == nil || !validMoveKind(*in.Kind) {
+			f["kind"] = moveKindMessage
 		}
 		checkInt(f, "quantity", in.Quantity, "数", 1, 999999, true) // R6
 	}
@@ -82,13 +82,16 @@ func (h *movementHandler) correct(w http.ResponseWriter, r *http.Request) {
 		isReversal  bool
 		isCorrected bool
 		occurredAt  time.Time
+		salePrice   *int
+		costPrice   *int
 	}
 	err = tx.QueryRowContext(ctx, `
 		SELECT m.product_id, m.kind, m.quantity, m.corrects_id IS NOT NULL,
-		       EXISTS (SELECT 1 FROM stock_movements c WHERE c.corrects_id = m.id), m.occurred_at
+		       EXISTS (SELECT 1 FROM stock_movements c WHERE c.corrects_id = m.id), m.occurred_at,
+		       m.sale_price, m.cost_price
 		  FROM stock_movements m
 		 WHERE m.id = $1 AND m.shop_id = $2`, origID, identityFrom(r).ShopID).Scan(
-		&orig.productID, &orig.kind, &orig.quantity, &orig.isReversal, &orig.isCorrected, &orig.occurredAt)
+		&orig.productID, &orig.kind, &orig.quantity, &orig.isReversal, &orig.isCorrected, &orig.occurredAt, &orig.salePrice, &orig.costPrice)
 	if errors.Is(err, sql.ErrNoRows) {
 		writeMovementNotFound(w)
 		return
@@ -114,16 +117,18 @@ func (h *movementHandler) correct(w http.ResponseWriter, r *http.Request) {
 	}
 	sort.Slice(ids, func(i, j int) bool { return ids[i] < ids[j] })
 	type locked struct {
-		name   string
-		status string
-		stock  int
+		name      string
+		status    string
+		stock     int
+		salePrice *int
+		costPrice *int
 	}
 	products := map[int64]*locked{}
 	for _, id := range ids {
 		var p locked
 		err := tx.QueryRowContext(ctx,
-			`SELECT name, status, stock FROM products WHERE id = $1 AND shop_id = $2 FOR UPDATE`,
-			id, identityFrom(r).ShopID).Scan(&p.name, &p.status, &p.stock)
+			`SELECT name, status, stock, sale_price, cost_price FROM products WHERE id = $1 AND shop_id = $2 FOR UPDATE`,
+			id, identityFrom(r).ShopID).Scan(&p.name, &p.status, &p.stock, &p.salePrice, &p.costPrice)
 		if errors.Is(err, sql.ErrNoRows) {
 			writeValidation(w, map[string]string{"product_id": "商品が見つかりません"})
 			return
@@ -150,14 +155,28 @@ func (h *movementHandler) correct(w http.ResponseWriter, r *http.Request) {
 		after     int
 		corrects  *int64
 		replaces  *int64
+		salePrice *int
+		costPrice *int
 	}
+	// 取り消しは反対の向き：入荷 → 出荷、出荷・破損 → 入荷（2026-12-07 に破損を追加）
 	reverseKind := "in"
 	if orig.kind == "in" {
 		reverseKind = "out"
 	}
-	steps := []plan{{productID: orig.productID, kind: reverseKind, quantity: orig.quantity, corrects: &origID}}
+	// 値段の写し（2026-12-07）：取り消しはもとの記録の値段。訂正後は、出荷・破損なら
+	// もとと同じ商品はもとの値段、別の商品（商品の間違い）はその商品の今の値段
+	steps := []plan{{productID: orig.productID, kind: reverseKind, quantity: orig.quantity, corrects: &origID,
+		salePrice: orig.salePrice, costPrice: orig.costPrice}}
 	if !cancelOnly {
-		steps = append(steps, plan{productID: *in.ProductID, kind: *in.Kind, quantity: *in.Quantity, replaces: &origID})
+		rp := plan{productID: *in.ProductID, kind: *in.Kind, quantity: *in.Quantity, replaces: &origID}
+		if isOutgoing(rp.kind) {
+			if rp.productID == orig.productID && isOutgoing(orig.kind) {
+				rp.salePrice, rp.costPrice = orig.salePrice, orig.costPrice
+			} else {
+				rp.salePrice, rp.costPrice = products[rp.productID].salePrice, products[rp.productID].costPrice
+			}
+		}
+		steps = append(steps, rp)
 	}
 	// 決めた順に在庫を計算する。マイナスになった商品を返す（なければ 0）
 	try := func(order []plan) ([]plan, map[int64]int, int64) {
@@ -167,7 +186,7 @@ func (h *movementHandler) correct(w http.ResponseWriter, r *http.Request) {
 		}
 		out := make([]plan, 0, len(order))
 		for _, p := range order {
-			if p.kind == "out" {
+			if isOutgoing(p.kind) {
 				stock[p.productID] -= p.quantity
 			} else {
 				stock[p.productID] += p.quantity
@@ -206,10 +225,10 @@ func (h *movementHandler) correct(w http.ResponseWriter, r *http.Request) {
 	for _, p := range plans {
 		var id int64
 		err := tx.QueryRowContext(ctx, `
-			INSERT INTO stock_movements (shop_id, product_id, kind, quantity, stock_after, note, corrects_id, replaces_id, created_by)
-			VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
+			INSERT INTO stock_movements (shop_id, product_id, kind, quantity, stock_after, note, corrects_id, replaces_id, created_by, sale_price, cost_price)
+			VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)
 			RETURNING id`,
-			identityFrom(r).ShopID, p.productID, p.kind, p.quantity, p.after, note, p.corrects, p.replaces, identityFrom(r).Sub).Scan(&id)
+			identityFrom(r).ShopID, p.productID, p.kind, p.quantity, p.after, note, p.corrects, p.replaces, identityFrom(r).Sub, p.salePrice, p.costPrice).Scan(&id)
 		if err != nil {
 			// 同じ記録を同時に訂正したとき（一意の索引で後の方が止まる）
 			var pqErr *pq.Error

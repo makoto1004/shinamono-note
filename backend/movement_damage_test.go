@@ -157,3 +157,88 @@ func TestBulkInEndedProduct(t *testing.T) {
 		t.Errorf("一部が記録されています")
 	}
 }
+
+func thisMonth() string {
+	return time.Now().In(time.FixedZone("JST", 9*3600)).Format("2006-01")
+}
+
+func salesItemOf(r salesReport, id int64) *salesItem {
+	for i := range r.Items {
+		if r.Items[i].ProductID == id {
+			return &r.Items[i]
+		}
+	}
+	return nil
+}
+
+func TestCorrectDamageToSale(t *testing.T) {
+	clearProducts(t)
+	p := createProduct(t, `{"code":"A","name":"豆","initial_stock":10,"reorder_point":1,"cost_price":600,"sale_price":1000}`)
+	_, d := postMovement(t, fmt.Sprintf(`{"product_id":%d,"kind":"damage","quantity":2}`, p.ID))
+	if it := salesItemOf(getSales(t, thisMonth()), p.ID); it != nil {
+		t.Fatalf("破損が売上に入っています：%+v", it)
+	}
+	rec, r := postCorrect(t, d.Movement.ID, fmt.Sprintf(`{"cancel_only":false,"product_id":%d,"kind":"out","quantity":2}`, p.ID))
+	if rec.Code != http.StatusCreated || r.Replacement == nil || r.Replacement.Kind != "out" {
+		t.Fatalf("破損を販売に直せません：%d %s", rec.Code, rec.Body.String())
+	}
+	if r.Reversal.Kind != "in" {
+		t.Errorf("破損の取り消しが入荷の向きになっていません：%+v", r.Reversal)
+	}
+	it := salesItemOf(getSales(t, thisMonth()), p.ID)
+	if it == nil || it.Quantity != 2 || it.Sales == nil || *it.Sales != 2000 {
+		t.Errorf("販売に直した分が売上に入っていません：%+v", it)
+	}
+	if stockOf(t, p.ID) != 8 {
+		t.Errorf("在庫が違います：%d", stockOf(t, p.ID))
+	}
+}
+
+func TestCorrectSaleToDamage(t *testing.T) {
+	clearProducts(t)
+	p := createProduct(t, `{"code":"A","name":"豆","initial_stock":10,"reorder_point":1,"cost_price":600,"sale_price":1000}`)
+	_, o := postMovement(t, fmt.Sprintf(`{"product_id":%d,"kind":"out","quantity":3}`, p.ID))
+	rec, r := postCorrect(t, o.Movement.ID, fmt.Sprintf(`{"cancel_only":false,"product_id":%d,"kind":"damage","quantity":3}`, p.ID))
+	if rec.Code != http.StatusCreated || r.Replacement == nil || r.Replacement.Kind != "damage" {
+		t.Fatalf("販売を破損に直せません：%d %s", rec.Code, rec.Body.String())
+	}
+	if it := salesItemOf(getSales(t, thisMonth()), p.ID); it != nil {
+		t.Errorf("破損に直した分が売上に残っています：%+v", it)
+	}
+	if stockOf(t, p.ID) != 7 {
+		t.Errorf("在庫が違います：%d", stockOf(t, p.ID))
+	}
+}
+
+func TestCorrectCopiesPrice(t *testing.T) {
+	clearProducts(t)
+	a := createProduct(t, `{"code":"A","name":"豆","initial_stock":10,"reorder_point":1,"cost_price":600,"sale_price":1000}`)
+	b := createProduct(t, `{"code":"B","name":"茶","initial_stock":10,"reorder_point":1,"cost_price":200,"sale_price":500}`)
+	_, o := postMovement(t, fmt.Sprintf(`{"product_id":%d,"kind":"out","quantity":3}`, a.ID))
+	// 売ったあとで値段を変える
+	if rec := doRequest(t, http.MethodPatch, productPath(a.ID, ""), `{"sale_price":1500,"cost_price":900}`); rec.Code != http.StatusOK {
+		t.Fatalf("値段を変えられません：%d %s", rec.Code, rec.Body.String())
+	}
+	// 同じ商品の数の間違い → 取り消しも訂正後も、売った時の値段（1000・600）
+	_, r := postCorrect(t, o.Movement.ID, fmt.Sprintf(`{"cancel_only":false,"product_id":%d,"kind":"out","quantity":2}`, a.ID))
+	if r.Replacement == nil || r.Reversal.SalePrice == nil || *r.Reversal.SalePrice != 1000 || *r.Reversal.CostPrice != 600 ||
+		r.Replacement.SalePrice == nil || *r.Replacement.SalePrice != 1000 || *r.Replacement.CostPrice != 600 {
+		t.Fatalf("同じ商品の訂正で売った時の値段が写っていません：%+v %+v", r.Reversal, r.Replacement)
+	}
+	// 商品の間違い（A → B）→ 訂正後は B の今の値段
+	_, r2 := postCorrect(t, r.Replacement.ID, fmt.Sprintf(`{"cancel_only":false,"product_id":%d,"kind":"out","quantity":2}`, b.ID))
+	if r2.Replacement == nil || r2.Replacement.SalePrice == nil || *r2.Replacement.SalePrice != 500 || *r2.Replacement.CostPrice != 200 {
+		t.Fatalf("別の商品の訂正後にその商品の値段が写っていません：%+v", r2.Replacement)
+	}
+	if r2.Reversal.SalePrice == nil || *r2.Reversal.SalePrice != 1000 {
+		t.Errorf("取り消しにもとの値段が写っていません：%+v", r2.Reversal)
+	}
+	// 売上：B の 2 個 × 500 だけ（A は全部取り消し）
+	rep := getSales(t, thisMonth())
+	if it := salesItemOf(rep, b.ID); it == nil || it.Sales == nil || *it.Sales != 1000 {
+		t.Errorf("B の売上が違います：%+v", it)
+	}
+	if it := salesItemOf(rep, a.ID); it != nil {
+		t.Errorf("A が売上に残っています：%+v", it)
+	}
+}
