@@ -47,6 +47,7 @@ try {
     Invoke-Psql $db @('-f', "$root/database/migrations/0002_feedback.sql")
     Invoke-Psql $db @('-f', "$root/database/migrations/0003_stocktake.sql")
     Invoke-Psql $db @('-f', "$root/database/migrations/0005_product_icon.sql")
+    Invoke-Psql $db @('-f', "$root/database/migrations/0006_feedback3.sql")
     Invoke-Psql $db @('-f', "$root/database/seed/e2e_data.sql")
 
     Push-Location "$root/backend"
