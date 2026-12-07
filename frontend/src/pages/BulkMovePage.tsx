@@ -6,6 +6,7 @@ import { useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { isOutgoing, MOVE_KIND_LABEL, parseCount, useStore, type BulkLine, type MoveKind } from '../store';
 import { cheer } from '../components/Illust';
+import { jstDaysAgo, jstToday } from '../jst';
 
 // 探したときに出す候補の数
 const MAX_CANDIDATES = 10;
@@ -14,13 +15,6 @@ const KINDS: MoveKind[] = ['out', 'in', 'damage'];
 
 // メモの初めの形の言葉（'11/19 販売分' など）
 const NOTE_WORD: Record<MoveKind, string> = { in: '入荷分', out: '販売分', damage: '破損分' };
-
-function todayInput(offsetDays = 0): string {
-  const d = new Date();
-  d.setDate(d.getDate() + offsetDays);
-  const p = (n: number) => String(n).padStart(2, '0');
-  return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`;
-}
 
 // '2026-11-19' → '11/19 販売分'
 function defaultNote(date: string, kind: MoveKind): string {
@@ -37,8 +31,8 @@ export default function BulkMovePage() {
 
   // 初めは、いちばん多い「閉店後に売れた分」の出荷（販売）
   const [kind, setKind] = useState<MoveKind>('out');
-  const [date, setDate] = useState(todayInput());
-  const [note, setNote] = useState(defaultNote(todayInput(), 'out'));
+  const [date, setDate] = useState(jstToday());
+  const [note, setNote] = useState(defaultNote(jstToday(), 'out'));
   const [query, setQuery] = useState('');
   // 記録するリスト（追加した順）
   const [list, setList] = useState<ListRow[]>([]);
@@ -168,7 +162,7 @@ export default function BulkMovePage() {
       <div className="bulk-head">
         <div className="field">
           <label htmlFor="date">日付</label>
-          <input id="date" type="date" value={date} min={todayInput(-31)} max={todayInput()} onChange={(e) => changeDate(e.target.value)} aria-describedby="date-hint" />
+          <input id="date" type="date" value={date} min={jstDaysAgo(31)} max={jstToday()} onChange={(e) => changeDate(e.target.value)} aria-describedby="date-hint" />
           <p className="hint" id="date-hint">実際に入荷・出荷した日。売上・粗利はこの日の月で数えます</p>
         </div>
         <div className="field">

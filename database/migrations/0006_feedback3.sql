@@ -4,6 +4,9 @@
 -- 0005_product_icon.sql のあとに流す（0004 は AI 機能のブランチで使う番号）。
 -- メモ：0001 の products.sale_price のコメント「画面には出さない」は古い。売値は S3・S4（登録・編集）と S9（売上・粗利）で使う
 
+-- 全部を 1 つのまとまり（トランザクション）で流す。途中で失敗したら何も変わらない（トリガーが止まったまま残らない）
+BEGIN;
+
 -- ===== 1. 破損 =====
 -- 向きは出荷と同じ −1。取り消しは入荷（in）の向きの記録で行う（0001 の訂正のトリガーがそのまま使える）
 INSERT INTO movement_kinds (code, label, direction) VALUES ('damage', '破損', -1);
@@ -24,3 +27,5 @@ UPDATE stock_movements m
    AND (m.kind = 'out'
         OR (m.kind = 'in' AND m.corrects_id IN (SELECT id FROM stock_movements WHERE kind = 'out')));
 ALTER TABLE stock_movements ENABLE TRIGGER stock_movements_no_update_delete;
+
+COMMIT;

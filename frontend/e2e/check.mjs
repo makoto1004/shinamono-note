@@ -114,6 +114,8 @@ try {
   await go(page, '/moves/new?product=3');
   check('日付の初めは今日', (await page.locator('#move-date').inputValue()) === jstToday, await page.locator('#move-date').inputValue());
   check('未来の日は選べない（max が今日）', (await page.locator('#move-date').getAttribute('max')) === jstToday);
+  const min31 = new Intl.DateTimeFormat('sv-SE', { timeZone: 'Asia/Tokyo', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date(Date.now() - 31 * 24 * 60 * 60 * 1000));
+  check('31 日より前は選べない（min が 31 日前）', (await page.locator('#move-date').getAttribute('min')) === min31, String(await page.locator('#move-date').getAttribute('min')));
   await page.getByRole('button', { name: '破損', exact: true }).click();
   check('破損を選ぶと「売上には入りません」', await page.getByText('売上には入りません', { exact: false }).first().isVisible());
   await page.locator('#quantity').fill('2');

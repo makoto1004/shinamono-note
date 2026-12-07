@@ -4,7 +4,7 @@
 import { useRef, useState, type FormEvent } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { isOutgoing, MOVE_KIND_LABEL, parseCount, useStore, type FieldErrors, type MoveKind } from '../store';
-import { jstToday } from '../jst';
+import { jstDaysAgo, jstToday } from '../jst';
 import { cheer, Flash } from '../components/Illust';
 
 // URL の ?product= が変わったら、入力を作り直す
@@ -115,7 +115,7 @@ function StockMoveForm({ params }: { params: URLSearchParams }) {
 
         <div className={`field ${errors.businessDate ? 'has-error' : ''}`}>
           <label htmlFor="move-date">日付<span className="req">必須</span></label>
-          <input id="move-date" type="date" value={date} max={jstToday()} onChange={(e) => setDate(e.target.value)} aria-invalid={Boolean(errors.businessDate)} aria-describedby={errors.businessDate ? 'date-error' : 'date-hint'} />
+          <input id="move-date" type="date" value={date} min={jstDaysAgo(31)} max={jstToday()} onChange={(e) => setDate(e.target.value)} aria-invalid={Boolean(errors.businessDate)} aria-describedby={errors.businessDate ? 'date-error' : 'date-hint'} />
           <p className="hint" id="date-hint">実際に入荷・出荷した日。今日から 31 日前まで選べます</p>
           {errors.businessDate && <p className="error" id="date-error">{errors.businessDate}</p>}
         </div>
