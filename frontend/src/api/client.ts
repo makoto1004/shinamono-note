@@ -114,7 +114,7 @@ export type ApiProduct = {
 export type ApiMovement = {
   id: number;
   product_id: number;
-  kind: 'initial' | 'in' | 'out' | 'count';
+  kind: 'initial' | 'in' | 'out' | 'damage' | 'count';
   quantity: number;
   stock_after: number;
   note: string | null;
@@ -124,6 +124,11 @@ export type ApiMovement = {
   is_corrected: boolean;
   occurred_at: string;
   created_at: string;
+  // 実際に入出荷した日（営業日。'2026-12-07'）。なければ null
+  business_date?: string | null;
+  // 記録した時の 1 個あたりの売値・仕入れ価格（出荷・破損とその訂正だけ。2026-12-07）
+  sale_price?: number | null;
+  cost_price?: number | null;
   // 棚卸しの記録なら、数えたときの帳簿の数とズレ（2026-12-03）。ほかは null
   count_book?: number | null;
   count_diff?: number | null;

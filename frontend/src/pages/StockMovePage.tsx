@@ -1,9 +1,10 @@
-// 入荷・出荷の記録（F4）。在庫より多くは出荷できない（R1）。数は 1 以上（R6）
+// 入荷・出荷・破損の記録（F4。破損と日付は 2026-12-07 追加）。在庫より多くは出荷できない（R1）。数は 1 以上（R6）
 // 記録したあとも画面に残り、続けて記録できる（R10）。記録は必ず履歴に残る（R3）
 // 2026-11-28：訂正は S8 記録の訂正で行うので、ここの訂正の形はなくした（講師の指摘 3・5）
 import { useRef, useState, type FormEvent } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
-import { KIND_LABEL, parseCount, useStore, type FieldErrors } from '../store';
+import { isOutgoing, MOVE_KIND_LABEL, parseCount, useStore, type FieldErrors, type MoveKind } from '../store';
+import { jstToday } from '../jst';
 import { cheer, Flash } from '../components/Illust';
 
 // URL の ?product= が変わったら、入力を作り直す
@@ -19,7 +20,9 @@ function StockMoveForm({ params }: { params: URLSearchParams }) {
   const submitting = useRef(false);
 
   const [productId, setProductId] = useState(params.get('product') ?? '');
-  const [kind, setKind] = useState<'in' | 'out'>('in');
+  const [kind, setKind] = useState<MoveKind>('in');
+  // 実際に入出荷した日（初めは今日）。今日から 31 日前まで（2026-12-07）
+  const [date, setDate] = useState(jstToday());
   const [quantity, setQuantity] = useState('1');
   const [note, setNote] = useState('');
   const [errors, setErrors] = useState<FieldErrors>({});
@@ -30,9 +33,9 @@ function StockMoveForm({ params }: { params: URLSearchParams }) {
 
   const product = active.find((p) => p.id === Number(productId));
   const q = parseCount(quantity);
-  const after = product && q !== null ? (kind === 'in' ? product.stock + q : product.stock - q) : null;
-  // 出荷では、在庫の数より上に［＋］で増やせない
-  const plusDisabled = kind === 'out' && product !== undefined && q !== null && q >= product.stock;
+  const after = product && q !== null ? (isOutgoing(kind) ? product.stock - q : product.stock + q) : null;
+  // 出荷・破損では、在庫の数より上に［＋］で増やせない
+  const plusDisabled = isOutgoing(kind) && product !== undefined && q !== null && q >= product.stock;
 
   function step(delta: number) {
     const next = Math.max(1, (q ?? 0) + delta);
@@ -45,7 +48,7 @@ function StockMoveForm({ params }: { params: URLSearchParams }) {
     if (submitting.current) return;
     submitting.current = true;
     setSaving(true);
-    const r = await recordMovement(Number(productId), kind, quantity, note);
+    const r = await recordMovement(Number(productId), kind, quantity, note, date);
     submitting.current = false;
     setSaving(false);
     if (!r.ok) {
@@ -53,18 +56,18 @@ function StockMoveForm({ params }: { params: URLSearchParams }) {
       setMessage('');
       return;
     }
-    const text = `「${product?.name}」を${KIND_LABEL[kind]}しました（${q} 個）。`;
+    const text = `「${product?.name}」の${MOVE_KIND_LABEL[kind]}を記録しました（${q} 個）。`;
     setMessage((r.unmarked ? `${text}発注済みの印を外しました。` : text) + cheer(kind));
     setLastProductId(r.id);
     setErrors({});
-    // 続けて記録できるように、商品と数だけ空に戻す。種類とメモは残す（R10）
+    // 続けて記録できるように、商品と数だけ空に戻す。種類・日付・メモは残す（R10）
     setProductId('');
     setQuantity('1');
   }
 
   return (
     <section className="narrow">
-      <h1>入荷・出荷を記録</h1>
+      <h1>入荷・出荷・破損を記録</h1>
       {/* 講師の指摘 3（2026-11-28）：在庫は記録でしか変わらず、記録は必ず履歴に残ることを伝える */}
       <p className="lead keep-note">記録は履歴に残ります。在庫の数を直接書き換えることはできません。</p>
       {message && (
@@ -101,10 +104,21 @@ function StockMoveForm({ params }: { params: URLSearchParams }) {
               入荷（増やす）
             </button>
             <button type="button" aria-pressed={kind === 'out'} className={kind === 'out' ? 'on out' : ''} onClick={() => setKind('out')}>
-              出荷（減らす）
+              出荷（販売）
+            </button>
+            <button type="button" aria-pressed={kind === 'damage'} className={kind === 'damage' ? 'on out' : ''} onClick={() => setKind('damage')}>
+              破損
             </button>
           </div>
+          {kind === 'damage' && <p className="hint">在庫は減りますが、売上には入りません。試食・自分で使った分もここで記録し、メモに理由を書いてください。</p>}
         </fieldset>
+
+        <div className={`field ${errors.businessDate ? 'has-error' : ''}`}>
+          <label htmlFor="move-date">日付<span className="req">必須</span></label>
+          <input id="move-date" type="date" value={date} max={jstToday()} onChange={(e) => setDate(e.target.value)} aria-invalid={Boolean(errors.businessDate)} aria-describedby={errors.businessDate ? 'date-error' : 'date-hint'} />
+          <p className="hint" id="date-hint">実際に入荷・出荷した日。今日から 31 日前まで選べます</p>
+          {errors.businessDate && <p className="error" id="date-error">{errors.businessDate}</p>}
+        </div>
 
         <div className={`field ${errors.quantity ? 'has-error' : ''}`}>
           <label htmlFor="quantity">数<span className="req">必須</span></label>
@@ -116,9 +130,10 @@ function StockMoveForm({ params }: { params: URLSearchParams }) {
           {errors.quantity && <p className="error" id="quantity-error">{errors.quantity}</p>}
         </div>
 
-        <div className="field">
+        <div className={`field ${errors.note ? 'has-error' : ''}`}>
           <label htmlFor="note">メモ<span className="opt">任意</span></label>
-          <input id="note" value={note} onChange={(e) => setNote(e.target.value)} placeholder="例：11/19 販売分、〇〇商店から入荷" />
+          <input id="note" value={note} maxLength={200} onChange={(e) => setNote(e.target.value)} placeholder="例：11/19 販売分、〇〇商店から入荷" aria-invalid={Boolean(errors.note)} aria-describedby={errors.note ? 'note-error' : undefined} />
+          {errors.note && <p className="error" id="note-error">{errors.note}</p>}
         </div>
 
         {product && (

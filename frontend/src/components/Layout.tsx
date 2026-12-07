@@ -21,7 +21,7 @@ export default function Layout() {
           <nav className="app-nav" aria-label="メニュー">
             <NavLink to="/products" end>商品一覧</NavLink>
             <NavLink to="/moves/new">入出荷</NavLink>
-            <NavLink to="/moves/bulk">まとめて出荷</NavLink>
+            <NavLink to="/moves/bulk">まとめて入出荷</NavLink>
             <NavLink to="/history">履歴</NavLink>
             <NavLink to="/sales">売上・粗利</NavLink>
             <NavLink to="/stocktake">棚卸し</NavLink>

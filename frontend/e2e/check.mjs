@@ -73,7 +73,7 @@ try {
 
   // 3. 出荷で［＋］が在庫の数で止まる（GD-102 は在庫 7）
   await go(page, '/moves/new?product=5');
-  await page.getByRole('button', { name: /出荷（減らす）/ }).click();
+  await page.getByRole('button', { name: /出荷（販売）/ }).click();
   await page.locator('#quantity').fill('6');
   const plus = page.getByRole('button', { name: '1 増やす' });
   await plus.click();
@@ -84,7 +84,7 @@ try {
   await go(page, '/moves/bulk');
   check('探す前は商品が並ばない', (await page.locator('.bulk-candidate').count()) === 0);
   await page.getByRole('button', { name: '確かめる' }).click();
-  check('リストが空なら「出荷する商品を追加してください」', await page.getByText('出荷する商品を追加してください').isVisible());
+  check('リストが空なら「記録する商品を追加してください」', await page.getByText('記録する商品を追加してください').isVisible());
   await addBulk(page, 'ブレンド', 'CF-001', 3);
   check('追加した商品は「追加済み」', await page.locator('.bulk-candidate', { hasText: 'CF-001' }).getByRole('button', { name: /追加済み/ }).isDisabled());
   await addBulk(page, 'ほうじ', 'TE-010', 99);
@@ -105,9 +105,53 @@ try {
   await page.getByRole('button', { name: 'まとめて記録する' }).click();
   await page.waitForURL(`${BASE}/products`);
   const flash2 = await page.locator('.flash').innerText();
-  check('「2 件の出荷を記録しました」', flash2.includes('2 件の出荷を記録しました'), flash2);
+  check('「2 件の出荷（販売）を記録しました」', flash2.includes('2 件の出荷（販売）を記録しました'), flash2);
   const cf001 = page.locator('.product', { hasText: 'CF-001' }).locator('.stock-number');
   check('CF-001 の在庫が 21', (await cf001.innerText()) === '21');
+
+  // 5b. S5 の破損と日付（講師の指摘 3 回目 ②④）：日付の初めは今日（日本時間）。破損は在庫だけ減らす
+  const jstToday = new Intl.DateTimeFormat('sv-SE', { timeZone: 'Asia/Tokyo', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date());
+  await go(page, '/moves/new?product=3');
+  check('日付の初めは今日', (await page.locator('#move-date').inputValue()) === jstToday, await page.locator('#move-date').inputValue());
+  check('未来の日は選べない（max が今日）', (await page.locator('#move-date').getAttribute('max')) === jstToday);
+  await page.getByRole('button', { name: '破損', exact: true }).click();
+  check('破損を選ぶと「売上には入りません」', await page.getByText('売上には入りません', { exact: false }).first().isVisible());
+  await page.locator('#quantity').fill('2');
+  await page.locator('#note').fill('試食');
+  await page.getByRole('button', { name: '記録する' }).click();
+  const flashD = await page.locator('.flash').innerText();
+  check('「破損を記録しました」', flashD.includes('破損を記録しました'), flashD);
+  await go(page, '/products');
+  check('破損で TE-010 の在庫が 13 → 11', (await page.locator('.product', { hasText: 'TE-010' }).locator('.stock-number').innerText()) === '11');
+
+  // 5c. S7 でまとめて入荷（講師の指摘 3 回目 ⑤）：追加・削除して記録 → 在庫が増え、入荷待ちの印が外れる
+  await page.locator('.product', { hasText: 'GD-102' }).getByRole('button', { name: '発注済みにする' }).click();
+  await page.locator('.product', { hasText: 'GD-102' }).locator('.badge.waiting').waitFor();
+  await go(page, '/moves/bulk');
+  await page.getByRole('button', { name: '入荷', exact: true }).click();
+  check('入荷を選ぶと見出しが「入荷するリスト」', await page.getByRole('heading', { name: /入荷するリスト/ }).isVisible());
+  await addBulk(page, 'GD-102', 'GD-102', 3);
+  await addBulk(page, 'TE-010', 'TE-010', 1);
+  await page.locator('.bulk-list .bulk-row', { hasText: 'TE-010' }).getByRole('button', { name: /削除/ }).click();
+  await page.getByRole('button', { name: '確かめる' }).click();
+  check('確認の画面は「入荷の内容を確かめる」・1 行', await page.getByRole('heading', { name: '入荷の内容を確かめる' }).isVisible() && (await page.locator('.confirm-list li').count()) === 1);
+  check('入荷待ちの印が外れると知らせる', await page.getByText('発注済みの印が外れます').isVisible());
+  await page.getByRole('button', { name: 'まとめて記録する' }).click();
+  await page.waitForURL(`${BASE}/products`);
+  check('「1 件の入荷を記録しました」', (await page.locator('.flash').innerText()).includes('1 件の入荷を記録しました'));
+  const gd102 = page.locator('.product', { hasText: 'GD-102' });
+  check('まとめて入荷で GD-102 の在庫が 7 → 10・印が外れる', (await gd102.locator('.stock-number').innerText()) === '10' && (await gd102.locator('.badge.waiting').count()) === 0);
+
+  // 5d. S7 でまとめて破損：在庫が減る（GD-102 を 7 に戻す）
+  await go(page, '/moves/bulk');
+  await page.getByRole('button', { name: '破損', exact: true }).click();
+  check('破損のメモの初めは「破損分」', (await page.locator('#note').inputValue()).endsWith('破損分'));
+  await addBulk(page, 'GD-102', 'GD-102', 3);
+  await page.getByRole('button', { name: '確かめる' }).click();
+  check('確認の画面に「売上には入れません」', await page.getByText('売上には入れません').isVisible());
+  await page.getByRole('button', { name: 'まとめて記録する' }).click();
+  await page.waitForURL(`${BASE}/products`);
+  check('「1 件の破損を記録しました」・GD-102 の在庫が 7', (await page.locator('.flash').innerText()).includes('1 件の破損を記録しました') && (await page.locator('.product', { hasText: 'GD-102' }).locator('.stock-number').innerText()) === '7');
 
   // 6. 訂正（講師の指摘 5）：S8 で正しい数を入れる → 取り消し＋訂正後、もとは訂正済みで残る
   await go(page, '/history?product=4'); // GD-101：11/11 に 5 個出荷（在庫 0）
@@ -144,7 +188,7 @@ try {
   await page.locator('.flash').waitFor();
   // 記録したあとは商品が空に戻る（続けて入れるため）ので、選び直す
   await page.locator('#product').selectOption('3');
-  await page.getByRole('button', { name: /出荷（減らす）/ }).click();
+  await page.getByRole('button', { name: /出荷（販売）/ }).click();
   await page.locator('#quantity').fill('3');
   await page.getByRole('button', { name: '記録する' }).click();
   await page.locator('.flash').waitFor();
@@ -160,7 +204,7 @@ try {
   await go(page, '/products');
   await page.locator('.product', { hasText: 'GD-102' }).getByRole('button', { name: '発注済みにする' }).click();
   await go(page, '/moves/new?product=5');
-  await page.getByRole('button', { name: /出荷（減らす）/ }).click();
+  await page.getByRole('button', { name: /出荷（販売）/ }).click();
   await page.locator('#quantity').fill('1');
   await page.getByRole('button', { name: '記録する' }).click();
   await go(page, '/history?product=5');
@@ -193,9 +237,10 @@ try {
   await go(page, '/history?product=1');
   check('二度押しでも記録は 1 件だけ', (await page.locator('.history-item.in').count()) === 1);
 
-  // 6e. 売上・粗利（講師の指摘 6）：売値を入れると、月の売上と粗利が出る
+  // 6e. 売上・粗利（講師の指摘 6）。売れた時の値段で数える（講師の指摘 3 回目 ①）
+  // CF-001 の売値はもともと 1404。売れたあとで 1500 に上げても、今月の売上は変わらない
   await go(page, '/products/1/edit');
-  await page.locator('#salePrice').fill('1404');
+  await page.locator('#salePrice').fill('1500');
   await page.getByRole('button', { name: '保存する' }).click();
   await page.waitForURL(`${BASE}/products`);
   await go(page, '/sales');
@@ -210,10 +255,10 @@ try {
     await page.waitForTimeout(200);
   }
   await page.locator('.sales-table').waitFor();
-  // CF-001：見本の 6 個＋まとめて出荷の 3 個＝9 個、売上 9 × 1404 ＝ 12,636 円、原価 9 × 780 ＝ 7,020 円
+  // CF-001：見本の 6 個＋まとめて出荷の 3 個＝9 個、売上 9 × 1404 ＝ 12,636 円（今の売値 1500 ではない）、原価 9 × 780 ＝ 7,020 円
   const row = page.locator('.sales-table tbody tr', { hasText: 'CF-001' });
   const rowText = (await row.innerText()).replace(/\s/g, '');
-  check('CF-001 の販売数 9・売上 12,636 円・粗利 5,616 円', rowText.includes('12,636円') && rowText.includes('5,616円'), rowText);
+  check('値段を変えても売れた時の値段で 9 個・12,636 円・粗利 5,616 円', rowText.includes('12,636円') && rowText.includes('5,616円'), rowText);
   check('売値が未入力の商品の注記', await page.getByText(/売値が未入力の商品が \d+ 件/).isVisible());
   check('次の月（未来）へ進める', !(await page.getByRole('button', { name: '次の月' }).isDisabled()) || (await page.locator('.month-label').innerText()).includes(thisMonth));
   // 見本の出荷（2026 年 10 月以降）より前の月まで戻る。何年後に動かしても、見本のある月に当たらない

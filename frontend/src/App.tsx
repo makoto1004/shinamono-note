@@ -5,7 +5,7 @@ import { createBrowserRouter, createRoutesFromElements, Navigate, Route, RouterP
 import AuthCallbackPage from './pages/AuthCallbackPage';
 import Layout from './components/Layout';
 import { StoreProvider } from './store';
-import BulkOutPage from './pages/BulkOutPage';
+import BulkMovePage from './pages/BulkMovePage';
 import CorrectPage from './pages/CorrectPage';
 import HistoryPage from './pages/HistoryPage';
 import ProductEditPage from './pages/ProductEditPage';
@@ -31,7 +31,7 @@ const router = createBrowserRouter(
             <Route path="/products/new" element={<ProductNewPage />} />
             <Route path="/products/:id/edit" element={<ProductEditPage />} />
             <Route path="/moves/new" element={<StockMovePage />} />
-            <Route path="/moves/bulk" element={<BulkOutPage />} />
+            <Route path="/moves/bulk" element={<BulkMovePage />} />
             <Route path="/history" element={<HistoryPage />} />
             <Route path="/history/:id/correct" element={<CorrectPage />} />
             <Route path="/sales" element={<SalesPage />} />
