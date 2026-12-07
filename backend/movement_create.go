@@ -1,6 +1,6 @@
 package main
 
-// 入荷・出荷の記録（POST /api/stock-movements、画面 S5）。訂正は movement_correct.go（2026-11-28 から）
+// 入荷・出荷・破損の記録（POST /api/stock-movements、画面 S5。破損と日付は 2026-12-07 追加）。訂正は movement_correct.go（2026-11-28 から）
 // 商品の行をロックしてから「在庫の確認 → 在庫の更新 → 記録の追加」を 1 つのトランザクションで行う。
 // 2 つの端末から同時に出荷しても、あとの方は前の方が終わるまで待つので、在庫はマイナスにならない（R1）
 
@@ -17,19 +17,35 @@ type movementCreate struct {
 	Quantity   *int    `json:"quantity"`
 	Note       *string `json:"note"`
 	CorrectsID *int64  `json:"corrects_id"`
+	// 実際に入荷・出荷した日（営業日。2026-12-07 追加）。空なら記録した日
+	BusinessDate *string `json:"business_date"`
 }
+
+// 入出荷で選べる種類：入荷・出荷（販売）・破損（2026-12-07 に破損を追加）
+func validMoveKind(k string) bool {
+	return k == "in" || k == "out" || k == "damage"
+}
+
+// 在庫が減る種類（出荷・破損）。在庫の確かめと、値段の写しに使う
+func isOutgoing(k string) bool {
+	return k == "out" || k == "damage"
+}
+
+const moveKindMessage = "入荷・出荷・破損のどれかを選んでください"
 
 func (in *movementCreate) validate() map[string]string {
 	f := map[string]string{}
 	if in.ProductID == nil || *in.ProductID < 1 {
 		f["product_id"] = "商品を選んでください"
 	}
-	if in.Kind == nil || (*in.Kind != "in" && *in.Kind != "out") {
-		f["kind"] = "入荷（in）か出荷（out）を選んでください"
+	if in.Kind == nil || !validMoveKind(*in.Kind) {
+		f["kind"] = moveKindMessage
 	}
 	checkInt(f, "quantity", in.Quantity, "数", 1, 999999, true) // R6
 	checkText(f, "note", in.Note, "メモ", 200, false)
 	in.Note = emptyToNil(in.Note)
+	in.BusinessDate = emptyToNil(in.BusinessDate)
+	checkBusinessDate(f, "business_date", in.BusinessDate)
 	if in.CorrectsID != nil {
 		f["corrects_id"] = "訂正は、履歴の［訂正］（記録の訂正の画面）から行ってください"
 	}
@@ -76,7 +92,7 @@ func (h *movementHandler) create(w http.ResponseWriter, r *http.Request) {
 	}
 
 	after := stock + *in.Quantity
-	if *in.Kind == "out" {
+	if isOutgoing(*in.Kind) {
 		if *in.Quantity > stock { // R1
 			current := stock
 			writeJSON(w, http.StatusConflict, errorJSON{Error: errorBody{
@@ -106,13 +122,17 @@ func (h *movementHandler) create(w http.ResponseWriter, r *http.Request) {
 	m := movementJSON{
 		ProductID: p.ID, ProductCode: p.Code, ProductName: p.Name,
 		Kind: *in.Kind, Quantity: *in.Quantity, StockAfter: after,
-		Note: in.Note, CreatedBy: identityFrom(r).Sub, ProductStatus: p.Status,
+		Note: in.Note, CreatedBy: identityFrom(r).Sub, ProductStatus: p.Status, BusinessDate: in.BusinessDate,
+	}
+	// 出荷・破損には、記録した時の商品の値段を写す（値段を変えても過去の売上が変わらないように。2026-12-07）
+	if isOutgoing(m.Kind) {
+		m.SalePrice, m.CostPrice = p.SalePrice, p.CostPrice
 	}
 	err = tx.QueryRowContext(ctx, `
-		INSERT INTO stock_movements (shop_id, product_id, kind, quantity, stock_after, note, created_by)
-		VALUES ($1, $2, $3, $4, $5, $6, $7)
+		INSERT INTO stock_movements (shop_id, product_id, kind, quantity, stock_after, note, business_date, created_by, sale_price, cost_price)
+		VALUES ($1, $2, $3, $4, $5, $6, $7::date, $8, $9, $10)
 		RETURNING id, occurred_at, created_at`,
-		identityFrom(r).ShopID, p.ID, m.Kind, m.Quantity, m.StockAfter, m.Note, m.CreatedBy).Scan(&m.ID, &m.OccurredAt, &m.CreatedAt)
+		identityFrom(r).ShopID, p.ID, m.Kind, m.Quantity, m.StockAfter, m.Note, m.BusinessDate, m.CreatedBy, m.SalePrice, m.CostPrice).Scan(&m.ID, &m.OccurredAt, &m.CreatedAt)
 	if err != nil {
 		writeInternal(w, r, err)
 		return

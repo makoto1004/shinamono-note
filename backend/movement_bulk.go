@@ -1,7 +1,7 @@
 package main
 
-// まとめて出荷（POST /api/stock-movements/bulk、画面 S7・R10）
-// 閉店後に、その日に売れた数をまとめて出荷として記録する。
+// まとめて入出荷（POST /api/stock-movements/bulk、画面 S7・R10）。2026-12-07 に入荷・破損も選べるようにした
+// 閉店後に売れた数・届いた荷物・破損を、1 つの種類と 1 つの日付でまとめて記録する。
 // 1 行でも記録できない行があれば、どれも記録しない（1 つのトランザクション）
 
 import (
@@ -20,6 +20,8 @@ type bulkLine struct {
 }
 
 type bulkCreate struct {
+	// 種類（in・out・damage）。1 回のまとめ登録は 1 つの種類（2026-12-07）
+	Kind  *string    `json:"kind"`
 	Note  *string    `json:"note"`
 	Lines []bulkLine `json:"lines"`
 	// 営業日（売れた日）。売上・粗利の月をこの日で決める（2026-11-29、点検の指摘 3）。空なら記録した日
@@ -29,6 +31,9 @@ type bulkCreate struct {
 // エラーの行は、商品の番号（文字）をキーにして理由を返す（画面がその行の下に出す）
 func (in *bulkCreate) validate() map[string]string {
 	f := map[string]string{}
+	if in.Kind == nil || !validMoveKind(*in.Kind) {
+		f["kind"] = moveKindMessage
+	}
 	checkText(f, "note", in.Note, "メモ", 200, false)
 	in.Note = emptyToNil(in.Note)
 	in.BusinessDate = emptyToNil(in.BusinessDate)
@@ -78,7 +83,7 @@ func checkBusinessDate(f map[string]string, key string, v *string) {
 }
 
 // POST /api/stock-movements/bulk
-func (h *movementHandler) bulkOut(w http.ResponseWriter, r *http.Request) {
+func (h *movementHandler) bulkMove(w http.ResponseWriter, r *http.Request) {
 	var in bulkCreate
 	if fields, ok := decodeJSON(w, r, &in, false); !ok {
 		writeValidation(w, fields)
@@ -102,15 +107,17 @@ func (h *movementHandler) bulkOut(w http.ResponseWriter, r *http.Request) {
 	sort.Slice(lines, func(i, j int) bool { return *lines[i].ProductID < *lines[j].ProductID })
 
 	type locked struct {
-		stock  int
-		status string
+		stock     int
+		status    string
+		salePrice *int
+		costPrice *int
 	}
 	stocks := map[int64]locked{}
 	for _, l := range lines {
 		var s locked
 		err := tx.QueryRowContext(ctx,
-			`SELECT stock, status FROM products WHERE id = $1 AND shop_id = $2 FOR UPDATE`,
-			*l.ProductID, identityFrom(r).ShopID).Scan(&s.stock, &s.status)
+			`SELECT stock, status, sale_price, cost_price FROM products WHERE id = $1 AND shop_id = $2 FOR UPDATE`,
+			*l.ProductID, identityFrom(r).ShopID).Scan(&s.stock, &s.status, &s.salePrice, &s.costPrice)
 		if err == nil {
 			stocks[*l.ProductID] = s
 		} else if !isNoRows(err) {
@@ -129,7 +136,7 @@ func (h *movementHandler) bulkOut(w http.ResponseWriter, r *http.Request) {
 		case !found || s.status != "active":
 			rowErrors[key] = "この商品は記録できません（販売終了か、見つかりません）"
 			code = "PRODUCT_ENDED"
-		case *l.Quantity > s.stock: // R1
+		case isOutgoing(*in.Kind) && *l.Quantity > s.stock: // R1
 			rowErrors[key] = fmt.Sprintf("在庫が足りません。今の在庫は %d 個です", s.stock)
 		}
 	}
@@ -140,20 +147,30 @@ func (h *movementHandler) bulkOut(w http.ResponseWriter, r *http.Request) {
 
 	movements := make([]movementJSON, 0, len(in.Lines))
 	for _, l := range in.Lines { // 返す順は送られた順
-		after := stocks[*l.ProductID].stock - *l.Quantity
+		s := stocks[*l.ProductID]
+		after := s.stock + *l.Quantity
+		if isOutgoing(*in.Kind) {
+			after = s.stock - *l.Quantity
+		}
 		m := movementJSON{
-			ProductID: *l.ProductID, Kind: "out", Quantity: *l.Quantity, StockAfter: after,
+			ProductID: *l.ProductID, Kind: *in.Kind, Quantity: *l.Quantity, StockAfter: after,
 			Note: in.Note, CreatedBy: identityFrom(r).Sub, ProductStatus: "active", BusinessDate: in.BusinessDate,
 		}
+		// 出荷・破損には記録した時の値段を写す（2026-12-07）
+		if isOutgoing(m.Kind) {
+			m.SalePrice, m.CostPrice = s.salePrice, s.costPrice
+		}
+		// 入荷なら発注済みの印も外す（1 件ずつの入荷と同じ。R9）
 		err := tx.QueryRowContext(ctx,
-			`UPDATE products SET stock = $1 WHERE id = $2 AND shop_id = $3 RETURNING code, name`,
-			after, m.ProductID, identityFrom(r).ShopID).Scan(&m.ProductCode, &m.ProductName)
+			`UPDATE products SET stock = $1, ordered_at = CASE WHEN $4 THEN NULL ELSE ordered_at END
+			  WHERE id = $2 AND shop_id = $3 RETURNING code, name`,
+			after, m.ProductID, identityFrom(r).ShopID, m.Kind == "in").Scan(&m.ProductCode, &m.ProductName)
 		if err == nil {
 			err = tx.QueryRowContext(ctx, `
-				INSERT INTO stock_movements (shop_id, product_id, kind, quantity, stock_after, note, business_date, created_by)
-				VALUES ($1, $2, 'out', $3, $4, $5, $6::date, $7)
+				INSERT INTO stock_movements (shop_id, product_id, kind, quantity, stock_after, note, business_date, created_by, sale_price, cost_price)
+				VALUES ($1, $2, $3, $4, $5, $6, $7::date, $8, $9, $10)
 				RETURNING id, occurred_at, created_at`,
-				identityFrom(r).ShopID, m.ProductID, m.Quantity, after, m.Note, m.BusinessDate, m.CreatedBy).Scan(&m.ID, &m.OccurredAt, &m.CreatedAt)
+				identityFrom(r).ShopID, m.ProductID, m.Kind, m.Quantity, after, m.Note, m.BusinessDate, m.CreatedBy, m.SalePrice, m.CostPrice).Scan(&m.ID, &m.OccurredAt, &m.CreatedAt)
 		}
 		if err != nil {
 			writeInternal(w, r, err)

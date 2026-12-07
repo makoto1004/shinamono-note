@@ -39,6 +39,9 @@ type movementJSON struct {
 	// 棚卸しの記録なら、数えたときの帳簿の数とズレ（2026-12-03 追加）。ほかは null
 	CountBook *int `json:"count_book"`
 	CountDiff *int `json:"count_diff"`
+	// 記録した時の 1 個あたりの売値・仕入れ価格（出荷・破損とその訂正だけ。2026-12-07 追加）。ほかは null
+	SalePrice *int `json:"sale_price"`
+	CostPrice *int `json:"cost_price"`
 }
 
 type movementList struct {
@@ -127,7 +130,7 @@ const movementSelect = `
 	       m.note, m.corrects_id, m.replaces_id,
 	       EXISTS (SELECT 1 FROM stock_movements c WHERE c.corrects_id = m.id) AS is_corrected,
 	       m.created_by, m.occurred_at, m.created_at, m.business_date::text,
-	       si.book_stock, si.diff
+	       si.book_stock, si.diff, m.sale_price, m.cost_price
 	  FROM stock_movements m
 	  JOIN products p ON p.id = m.product_id AND p.shop_id = m.shop_id
 	  LEFT JOIN stocktake_items si ON si.movement_id = m.id`
@@ -138,9 +141,10 @@ func scanMovement(s scanner) (movementJSON, error) {
 	var corrects, replaces sql.NullInt64
 	var business sql.NullString
 	var countBook, countDiff sql.NullInt64
+	var salePrice, costPrice sql.NullInt64
 	err := s.Scan(&m.ID, &m.ProductID, &m.ProductCode, &m.ProductName, &m.ProductStatus, &m.Kind, &m.Quantity,
 		&m.StockAfter, &note, &corrects, &replaces, &m.IsCorrected, &m.CreatedBy, &m.OccurredAt, &m.CreatedAt, &business,
-		&countBook, &countDiff)
+		&countBook, &countDiff, &salePrice, &costPrice)
 	if err != nil {
 		return m, err
 	}
@@ -160,7 +164,17 @@ func scanMovement(s scanner) (movementJSON, error) {
 		b, d := int(countBook.Int64), int(countDiff.Int64)
 		m.CountBook, m.CountDiff = &b, &d
 	}
+	m.SalePrice, m.CostPrice = nullIntPtr(salePrice), nullIntPtr(costPrice)
 	return m, nil
+}
+
+// NULL なら nil、あれば int のポインター
+func nullIntPtr(v sql.NullInt64) *int {
+	if !v.Valid {
+		return nil
+	}
+	n := int(v.Int64)
+	return &n
 }
 
 // 記録が見つからないとき（404）。となりのお店の記録も「見つからない」にする
