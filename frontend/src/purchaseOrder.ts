@@ -37,9 +37,10 @@ export function groupBySupplier<T extends OrderSource>(products: T[]): { supplie
   }));
 }
 
-// 数の欄を読む。1〜99999 の整数なら数、ほかは null
+// 数の欄を読む。1〜99999 の整数なら数、ほかは null。全角の数字・カンマも受け付ける（productLimits.ts の parseCount と同じ読み方。
+// node --test で読めるよう、import せずに同じ処理を書いている）
 export function parseOrderQty(text: string): number | null {
-  const t = text.trim();
+  const t = text.normalize('NFKC').replace(/,/g, '').trim();
   if (!/^\d+$/.test(t)) return null;
   const n = Number(t);
   return n >= 1 && n <= ORDER_QTY_MAX ? n : null;

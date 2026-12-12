@@ -72,6 +72,9 @@ export default function PurchaseOrderPage() {
       setCopyNote('');
       return;
     }
+    // 読み直しで商品や仕入れ先が変わるので、手で直した文は消して作り直す（古い商品・別の宛名の文を送らないように）
+    setEditedMail(null);
+    setCopyNote('');
     setMessage(r.conflictIds
       ? 'ほかの人がもう発注済みにした商品があります。画面を読み込み直しました。もう一度確かめてください'
       : r.message);

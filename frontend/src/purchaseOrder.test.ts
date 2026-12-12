@@ -40,6 +40,9 @@ test('数は 1〜99999 の整数だけを読む', () => {
   assert.equal(parseOrderQty('12'), 12);
   assert.equal(parseOrderQty(' 12 '), 12);
   assert.equal(parseOrderQty('99999'), 99999);
+  // 全角の数字・カンマも受け付ける（業務ルール 3 章。商品の画面の数と同じ）
+  assert.equal(parseOrderQty('１２'), 12);
+  assert.equal(parseOrderQty('1,200'), 1200);
   for (const bad of ['', '0', '100000', '1.5', 'abc', '-3']) {
     assert.equal(parseOrderQty(bad), null, bad);
   }

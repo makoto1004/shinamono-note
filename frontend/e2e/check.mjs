@@ -683,11 +683,15 @@ try {
       await op.emulateMedia({ media: 'screen' });
     }
 
-    // ほかの人が先に 1 件を発注済みにしていたら、何も変えずに理由を出す
+    // ほかの人が先に 1 件を発注済みにしていたら、何も変えずに理由を出す。手で直した文は、古い商品が残らないよう作り直す
+    await op.locator('#po-mail').fill(`追伸つきの古い文
+${await mail()}`);
     await call('PATCH', `/api/products/${b.id}/order`, { ordered: true });
     await markButton.click();
     await op.getByText('ほかの人がもう発注済みにした商品があります').waitFor();
     check('先に発注済みにされていたら理由が出る', true);
+    text = await mail();
+    check('食い違いのあと、手で直した文は作り直される', !text.includes('追伸つきの古い文') && !text.includes('紙ひも'), text.split('\n')[0]);
     const afterConflict = (await call('GET', `/api/products/${a.id}`)).body;
     check('食い違いのときは 1 件も発注済みにしない', afterConflict.ordered_at === null);
 
