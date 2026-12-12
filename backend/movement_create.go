@@ -111,7 +111,8 @@ func (h *movementHandler) create(w http.ResponseWriter, r *http.Request) {
 	p, err := scanProduct(tx.QueryRowContext(ctx, `
 		UPDATE products
 		   SET stock = $1,
-		       ordered_at = CASE WHEN $2 THEN NULL ELSE ordered_at END
+		       ordered_at = CASE WHEN $2 THEN NULL ELSE ordered_at END,
+		       ordered_qty = CASE WHEN $2 THEN NULL ELSE ordered_qty END
 		 WHERE id = $3 AND shop_id = $4
 		RETURNING `+productColumns, after, unmark, *in.ProductID, identityFrom(r).ShopID))
 	if err != nil {

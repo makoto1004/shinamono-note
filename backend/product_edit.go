@@ -33,22 +33,27 @@ func (h *productHandler) writeUpdated(w http.ResponseWriter, r *http.Request, ro
 		return
 	}
 	if err != nil {
-		var pqErr *pq.Error
-		if errors.As(err, &pqErr) {
-			switch {
-			case pqErr.Code == "23505" && pqErr.Constraint == "products_shop_code_key":
-				writeError(w, http.StatusConflict, "DUPLICATE_CODE", "この商品コードはすでに使われています（販売終了の商品も含みます）",
-					map[string]string{"code": "ほかの商品コードにしてください"})
-				return
-			case pqErr.Constraint == "products_ordered_only_active":
-				writeError(w, http.StatusConflict, "PRODUCT_ENDED", "販売終了の商品は発注済みにできません", nil)
-				return
-			}
-		}
-		writeInternal(w, r, err)
+		h.writeUpdatedErr(w, r, err)
 		return
 	}
 	writeJSON(w, http.StatusOK, p)
+}
+
+// UPDATE の失敗を返す。商品コードの重なり・販売終了の商品への発注は 409、ほかは 500
+func (h *productHandler) writeUpdatedErr(w http.ResponseWriter, r *http.Request, err error) {
+	var pqErr *pq.Error
+	if errors.As(err, &pqErr) {
+		switch {
+		case pqErr.Code == "23505" && pqErr.Constraint == "products_shop_code_key":
+			writeError(w, http.StatusConflict, "DUPLICATE_CODE", "この商品コードはすでに使われています（販売終了の商品も含みます）",
+				map[string]string{"code": "ほかの商品コードにしてください"})
+			return
+		case pqErr.Constraint == "products_ordered_only_active":
+			writeError(w, http.StatusConflict, "PRODUCT_ENDED", "販売終了の商品は発注済みにできません", nil)
+			return
+		}
+	}
+	writeInternal(w, r, err)
 }
 
 // GET /api/products/{id}
@@ -141,6 +146,14 @@ func (h *productHandler) update(w http.ResponseWriter, r *http.Request) {
 			}
 			checkInt(f, key, n, "売値", 0, 9999999, false)
 			set(key, n)
+		case "usual_order_qty": // いつもの発注数（2026-12-13 追加）。null で空にできる
+			var n *int
+			if json.Unmarshal(val, &n) != nil {
+				f[key] = "いつもの発注数は 1 から 99,999 までの整数で入れてください"
+				continue
+			}
+			checkInt(f, key, n, "いつもの発注数", 1, 99999, false)
+			set(key, n)
 		case "icon": // 商品の絵（2026-12-05 追加）。null・空文字で絵なしにできる
 			var s *string
 			if json.Unmarshal(val, &s) != nil {
@@ -191,6 +204,7 @@ func (h *productHandler) setStatus(w http.ResponseWriter, r *http.Request) {
 		UPDATE products
 		   SET status = $1::varchar,
 		       ordered_at = CASE WHEN $1::varchar = 'ended' THEN NULL ELSE ordered_at END,
+		       ordered_qty = CASE WHEN $1::varchar = 'ended' THEN NULL ELSE ordered_qty END,
 		       order_canceled_at = CASE WHEN $1::varchar = 'ended' THEN NULL ELSE order_canceled_at END
 		 WHERE id = $2 AND shop_id = $3
 		RETURNING `+productColumns, *in.Status, id, identityFrom(r).ShopID))
@@ -215,14 +229,53 @@ func (h *productHandler) setOrder(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	// 販売終了の商品に印を付けると、DB の決まり（products_ordered_only_active）で止まり 409 になる
-	h.writeUpdated(w, r, h.db.QueryRowContext(r.Context(), `
+	// もう発注済みの商品に印を付けようとしたら、何も変えずに 409（発注書で入れた「たのんだ数」が消えないように。2026-12-13）
+	// 印を付けても外しても、たのんだ数は空にする（この API は数を持たない）
+	if *in.Ordered {
+		var already bool
+		err := h.db.QueryRowContext(r.Context(),
+			`SELECT ordered_at IS NOT NULL FROM products WHERE id = $1 AND shop_id = $2`, id, identityFrom(r).ShopID).Scan(&already)
+		if errors.Is(err, sql.ErrNoRows) {
+			writeNotFound(w)
+			return
+		}
+		if err != nil {
+			writeInternal(w, r, err)
+			return
+		}
+		if already {
+			writeAlreadyOrdered(w)
+			return
+		}
+	}
+	row := h.db.QueryRowContext(r.Context(), `
 		UPDATE products
 		   SET ordered_at = CASE WHEN $1 THEN now() ELSE NULL END,
+		       ordered_qty = NULL,
 		       order_canceled_at = CASE
 		         WHEN $1 THEN NULL
 		         WHEN ordered_at IS NOT NULL THEN now()
 		         ELSE order_canceled_at
 		       END
-		 WHERE id = $2 AND shop_id = $3
-		RETURNING `+productColumns, *in.Ordered, id, identityFrom(r).ShopID))
+		 WHERE id = $2 AND shop_id = $3 AND NOT ($1 AND ordered_at IS NOT NULL)
+		RETURNING `+productColumns, *in.Ordered, id, identityFrom(r).ShopID)
+	if *in.Ordered {
+		// 確かめてから UPDATE までの間に、ほかの人が発注済みにしたときも 409 にする
+		p, err := scanProduct(row)
+		if errors.Is(err, sql.ErrNoRows) {
+			writeAlreadyOrdered(w)
+			return
+		}
+		if err != nil {
+			h.writeUpdatedErr(w, r, err)
+			return
+		}
+		writeJSON(w, http.StatusOK, p)
+		return
+	}
+	h.writeUpdated(w, r, row)
+}
+
+func writeAlreadyOrdered(w http.ResponseWriter) {
+	writeError(w, http.StatusConflict, "ALREADY_ORDERED", "この商品はもう発注済みです。画面を読み込み直してください", nil)
 }

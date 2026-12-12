@@ -162,7 +162,8 @@ func (h *movementHandler) bulkMove(w http.ResponseWriter, r *http.Request) {
 		}
 		// 入荷なら発注済みの印も外す（1 件ずつの入荷と同じ。R9）
 		err := tx.QueryRowContext(ctx,
-			`UPDATE products SET stock = $1, ordered_at = CASE WHEN $4 THEN NULL ELSE ordered_at END
+			`UPDATE products SET stock = $1, ordered_at = CASE WHEN $4 THEN NULL ELSE ordered_at END,
+			       ordered_qty = CASE WHEN $4 THEN NULL ELSE ordered_qty END
 			  WHERE id = $2 AND shop_id = $3 RETURNING code, name`,
 			after, m.ProductID, identityFrom(r).ShopID, m.Kind == "in").Scan(&m.ProductCode, &m.ProductName)
 		if err == nil {

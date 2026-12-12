@@ -167,7 +167,8 @@ paths:
       tags: [商品]
       summary: 発注済みの印を付ける・発注を取り消す（S2・S4、F8・R9）
       description: |
-        ordered が true なら今の日時を ordered_at にしまう（すでに印があれば日時を新しくする）。order_canceled_at は空にする。
+        ordered が true なら今の日時を ordered_at にしまう。order_canceled_at と ordered_qty は空にする。
+        すでに印があれば何も変えずに 409 ALREADY_ORDERED（2026-12-13 変更。発注書で入れた ordered_qty が消えないように）。
         false は「発注を取り消す」（2026-11-28 変更）：ordered_at を空にし、今の日時を order_canceled_at にしまう。
         印がないときに false を送っても何も変えない（order_canceled_at も変えない）。
         入荷を記録したときは、この API を呼ばなくても印が自動で外れる（order_canceled_at は入れない）。
@@ -190,7 +191,7 @@ paths:
         '403': { $ref: '#/components/responses/NoShop' }
         '404': { $ref: '#/components/responses/NotFound' }
         '409':
-          description: 販売終了の商品は発注済みにできない。error.code は PRODUCT_ENDED
+          description: 販売終了の商品は発注済みにできない（PRODUCT_ENDED）。もう発注済みの商品に true を送った（ALREADY_ORDERED）
           content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } }
         '422': { $ref: '#/components/responses/ValidationError' }
 
@@ -618,7 +619,7 @@ components:
 
     Product:
       type: object
-      required: [id, code, name, stock, reorder_point, supplier, cost_price, sale_price, icon, stock_value, status, is_low, ordered_at, order_canceled_at, order_state, created_at, updated_at]
+      required: [id, code, name, stock, reorder_point, supplier, cost_price, sale_price, icon, stock_value, status, is_low, ordered_at, order_canceled_at, usual_order_qty, ordered_qty, order_state, created_at, updated_at]
       properties:
         id: { type: integer }
         code: { type: string, maxLength: 32 }
@@ -644,6 +645,8 @@ components:
           type: [string, 'null']
           format: date-time
           description: 発注済みの印を付けた日時。印がなければ null（R9）
+        usual_order_qty: { type: [integer, 'null'], minimum: 1, maximum: 99999, description: いつもの発注数（発注書の数の欄に最初から入る。2026-12-13 追加） }
+        ordered_qty: { type: [integer, 'null'], minimum: 1, maximum: 99999, description: たのんだ数（発注書から発注済みにしたときだけ入る。印が外れると null。2026-12-13 追加） }
         order_state:
           type: string
           enum: [unordered, waiting, none]
@@ -676,6 +679,7 @@ components:
         cost_price: { type: [integer, 'null'], minimum: 0, maximum: 9999999 }
         sale_price: { type: [integer, 'null'], minimum: 0, maximum: 9999999 }
         icon: { $ref: '#/components/schemas/ProductIcon' }
+        usual_order_qty: { type: [integer, 'null'], minimum: 1, maximum: 99999 }
 
     ProductIcon:
       type: [string, 'null']
@@ -695,6 +699,7 @@ components:
         cost_price: { type: [integer, 'null'], minimum: 0, maximum: 9999999 }
         sale_price: { type: [integer, 'null'], minimum: 0, maximum: 9999999 }
         icon: { $ref: '#/components/schemas/ProductIcon' }
+        usual_order_qty: { type: [integer, 'null'], minimum: 1, maximum: 99999 }
 
     StockMovementKind:
       type: string
@@ -786,7 +791,7 @@ components:
             code:
               type: string
               description: 画面が理由を見分けるための記号
-              examples: [VALIDATION, DUPLICATE_CODE, INSUFFICIENT_STOCK, PRODUCT_ENDED, NOT_FOUND, UNAUTHORIZED, NO_SHOP, LOCKED, INVALID_LOGIN]
+              examples: [VALIDATION, DUPLICATE_CODE, INSUFFICIENT_STOCK, PRODUCT_ENDED, ALREADY_ORDERED, ORDER_CONFLICT, NOT_FOUND, UNAUTHORIZED, NO_SHOP, LOCKED, INVALID_LOGIN]
             message:
               type: string
               description: 画面にそのまま出せる日本語の文
