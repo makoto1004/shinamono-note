@@ -172,7 +172,7 @@ paths:
         false は「発注を取り消す」（2026-11-28 変更）：ordered_at を空にし、今の日時を order_canceled_at にしまう。
         印がないときに false を送っても何も変えない（order_canceled_at も変えない）。
         入荷を記録したときは、この API を呼ばなくても印が自動で外れる（order_canceled_at は入れない）。
-        発注の数・発注書は 2つ目の版で作る。
+        発注書から数と一緒に発注済みにするときは POST /api/products/order を使う（2026-12-13）。
       requestBody:
         required: true
         content:
@@ -194,6 +194,69 @@ paths:
           description: 販売終了の商品は発注済みにできない（PRODUCT_ENDED）。もう発注済みの商品に true を送った（ALREADY_ORDERED）
           content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } }
         '422': { $ref: '#/components/responses/ValidationError' }
+
+  /api/products/order:
+    post:
+      tags: [商品]
+      summary: まとめて発注済みにする（発注書。2026-12-13 追加）
+      description: |
+        選んだ商品の全部に、発注済みの印（今の日時）と、たのんだ数（ordered_qty）を付ける。order_canceled_at は空にする。
+        1 件でも「自分のお店の・販売中の・まだ発注済みでない商品」に当たらなければ、何も変えずに 409 ORDER_CONFLICT。
+        error.fields に、当たらなかった商品の id（文字）と理由が入る。
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [items]
+              additionalProperties: false
+              properties:
+                items:
+                  type: array
+                  minItems: 1
+                  maxItems: 200
+                  description: 同じ id は 1 回まで
+                  items:
+                    type: object
+                    required: [id, qty]
+                    additionalProperties: false
+                    properties:
+                      id: { type: integer, minimum: 1 }
+                      qty: { type: integer, minimum: 1, maximum: 99999 }
+      responses:
+        '200':
+          description: 全部を発注済みにした（送った順に返す）
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items]
+                properties:
+                  items: { type: array, items: { $ref: '#/components/schemas/Product' } }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/NoShop' }
+        '409':
+          description: 発注済みにできない商品がある（ORDER_CONFLICT）。何も変えていない
+          content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } }
+        '422': { $ref: '#/components/responses/ValidationError' }
+
+  /api/shop:
+    get:
+      tags: [商品]
+      summary: ログイン中のお店の名前（発注書のメールの署名に使う。2026-12-13 追加）
+      responses:
+        '200':
+          description: お店の名前
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [name]
+                properties:
+                  name: { type: string }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/NoShop' }
 
   /api/stock-movements:
     get:

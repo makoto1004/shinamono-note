@@ -104,6 +104,9 @@ func newHandler(db *sql.DB, cfg config, a authenticator, shop shopResolver) http
 	mux.HandleFunc("PATCH /api/products/{id}", p.update)
 	mux.HandleFunc("PATCH /api/products/{id}/status", p.setStatus)
 	mux.HandleFunc("PATCH /api/products/{id}/order", p.setOrder)
+	// 2026-12-13 追加：発注書（まとめて発注済みにする・お店の名前）
+	mux.HandleFunc("POST /api/products/order", p.orderBulk)
+	mux.HandleFunc("GET /api/shop", p.shop)
 	mux.HandleFunc("GET /api/stock-movements", m.list)
 	mux.HandleFunc("POST /api/stock-movements", m.create)
 	mux.HandleFunc("POST /api/stock-movements/bulk", m.bulkMove)
