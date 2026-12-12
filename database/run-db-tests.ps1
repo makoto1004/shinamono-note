@@ -64,6 +64,12 @@ try {
     Invoke-Psql 'postgres' @('-c', 'CREATE DATABASE t6m')
     Invoke-Psql 't6m' @('-f', "$root/database/migrations/0001_init.sql", '-f', "$root/database/migrations/0002_feedback.sql", '-f', "$root/database/migrations/0003_stocktake.sql", '-f', "$root/database/migrations/0005_product_icon.sql", '-f', "$root/database/tests/0006_migration_seed.sql", '-f', "$root/database/migrations/0006_feedback3.sql")
     "== 0006 の移行のテスト"; Invoke-Psql 't6m' @('-f', "$root/database/tests/0006_migration_check.sql")
+    # 0007（いつもの発注数・たのんだ数）を足した DB でも、前のテストが通ることを確かめる（2026-12-13）
+    Invoke-Psql 'postgres' @('-c', 'CREATE DATABASE t7')
+    Invoke-Psql 't7' @('-f', "$root/database/migrations/0001_init.sql", '-f', "$root/database/migrations/0002_feedback.sql", '-f', "$root/database/migrations/0003_stocktake.sql", '-f', "$root/database/migrations/0005_product_icon.sql", '-f', "$root/database/migrations/0006_feedback3.sql", '-f', "$root/database/migrations/0007_purchase_order.sql")
+    "== 0001 のテスト（0007 のあと）"; Invoke-Psql 't7' @('-f', "$root/database/tests/0001_constraints_test.sql")
+    "== 0006 のテスト（0007 のあと）"; Invoke-Psql 't7' @('-f', "$root/database/tests/0006_feedback3_test.sql")
+    "== 0007 のテスト"; Invoke-Psql 't7' @('-f', "$root/database/tests/0007_purchase_order_test.sql")
     $code = 0
 } finally {
     if ($started) { & "$bin\pg_ctl.exe" stop -D $data -m immediate -w | Out-Null }
