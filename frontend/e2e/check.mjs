@@ -628,6 +628,85 @@ try {
   check('［読み直す］で一覧が出る', (await item('CF-003').count()) === 1);
   await page.close();
 
+  // 8. 発注書（2026-12-13）。ほかの確かめと混ざらないよう、ログインの前に API で新しい商品を入れて使う
+  {
+    const op = await browser.newPage({ viewport: { width: 1280, height: 900 } });
+    await op.goto(`${BASE}/`);
+    const call = (method, path, body) => op.evaluate(async ([m, p, b]) => {
+      const r = await fetch(p, { method: m, headers: { 'Content-Type': 'application/json' }, body: b === null ? undefined : JSON.stringify(b) });
+      return { status: r.status, body: await r.json().catch(() => null) };
+    }, [method, path, body ?? null]);
+    const a = (await call('POST', '/api/products', { code: 'PO-001', name: '発注の試し 紙袋', initial_stock: 1, reorder_point: 5, supplier: 'e2e 紙工', usual_order_qty: 12 })).body;
+    const b = (await call('POST', '/api/products', { code: 'PO-002', name: '発注の試し 紙ひも', initial_stock: 0, reorder_point: 3, supplier: 'e2e 紙工 ' })).body;
+    const dialogs = [];
+    op.on('dialog', (d) => { dialogs.push(d.message()); void d.accept(); });
+    await login(op);
+
+    // 読み込みが終わるまで待ってから数える
+    const sheetLink = op.getByRole('link', { name: /件の発注書を作る/ });
+    await sheetLink.first().waitFor({ timeout: 5000 }).catch(() => {});
+    check('一覧に「発注書を作る」のリンク', (await sheetLink.count()) === 1, String(await sheetLink.count()));
+    await go(op, '/orders');
+    const options = await op.locator('#po-supplier option').allInnerTexts();
+    check('空白だけ違う仕入れ先は 1 つにまとまる', options.includes('e2e 紙工（2 件）'), options.join('・'));
+    await op.locator('#po-supplier').selectOption('e2e 紙工');
+    const qty = (name) => op.getByLabel(`${name}の数`);
+    const mail = () => op.locator('#po-mail').inputValue();
+    check('いつもの発注数が数の欄に入る', (await qty('発注の試し 紙袋').inputValue()) === '12');
+    check('いつもの発注数がない商品は空', (await qty('発注の試し 紙ひも').inputValue()) === '');
+    const markButton = op.getByRole('button', { name: '選んだ商品を発注済みにする' });
+    check('数が空なら発注済みにできない', await markButton.isDisabled());
+    check('数が空の行にエラー', (await op.locator('.po-error').count()) === 1);
+    await qty('発注の試し 紙ひも').fill('30');
+    let text = await mail();
+    check('メールの宛名', text.startsWith('e2e 紙工 御中'), text.split('\n')[0]);
+    check('メールに商品と数', text.includes('・発注の試し 紙袋（PO-001）12 個') && text.includes('・発注の試し 紙ひも（PO-002）30 個'));
+    check('メールの最後にお店の名前', text.trimEnd().endsWith('みどりの小店'));
+    await op.locator('.po-row', { hasText: '紙ひも' }).getByRole('checkbox').uncheck();
+    check('☑ を外すとメールから消える', !(await mail()).includes('紙ひも'));
+    await op.locator('.po-row', { hasText: '紙ひも' }).getByRole('checkbox').check();
+
+    // 文を手で直したあとで数を変えると、確認が出て作り直す
+    await op.locator('#po-mail').fill(`${await mail()}\n追伸：よろしくお願いします`);
+    await qty('発注の試し 紙ひも').fill('31');
+    check('直した文があるときは確認が出る', dialogs.some((m) => m.includes('直した文が元に戻ります')), dialogs.join(' / '));
+    text = await mail();
+    check('確認のあと文が作り直される', text.includes('紙ひも（PO-002）31 個') && !text.includes('追伸'));
+
+    await op.getByRole('button', { name: 'コピーする' }).click();
+    await op.getByText(/コピーしました|コピーできませんでした/).waitFor();
+    check('コピーの結果が出る', true);
+    if (process.env.E2E_SHOTS) {
+      await op.screenshot({ path: `${process.env.E2E_SHOTS}/orders-1280.png`, fullPage: true });
+      await op.emulateMedia({ media: 'print' });
+      await op.screenshot({ path: `${process.env.E2E_SHOTS}/orders-print.png`, fullPage: true });
+      await op.emulateMedia({ media: 'screen' });
+    }
+
+    // ほかの人が先に 1 件を発注済みにしていたら、何も変えずに理由を出す
+    await call('PATCH', `/api/products/${b.id}/order`, { ordered: true });
+    await markButton.click();
+    await op.getByText('ほかの人がもう発注済みにした商品があります').waitFor();
+    check('先に発注済みにされていたら理由が出る', true);
+    const afterConflict = (await call('GET', `/api/products/${a.id}`)).body;
+    check('食い違いのときは 1 件も発注済みにしない', afterConflict.ordered_at === null);
+
+    // 残った 1 件を発注済みにする → 一覧の入荷待ちに数が出る → 入荷で数が消える
+    check('読み直すと発注済みの商品は消える', (await op.locator('.po-row').count()) === 1);
+    await markButton.click();
+    await op.getByText('1 件を発注済みにしました').waitFor();
+    check('発注済みにできた', true);
+    const ordered = (await call('GET', `/api/products/${a.id}`)).body;
+    check('たのんだ数が残る', ordered.ordered_qty === 12, String(ordered.ordered_qty));
+    await go(op, '/products');
+    const rowA = op.locator('.product', { hasText: 'PO-001' });
+    check('一覧の入荷待ちにたのんだ数', (await rowA.locator('.order-mark').innerText()).includes('12 個'));
+    await call('POST', '/api/stock-movements', { product_id: a.id, kind: 'in', quantity: 12 });
+    const received = (await call('GET', `/api/products/${a.id}`)).body;
+    check('入荷するとたのんだ数が消える', received.ordered_qty === null && received.ordered_at === null);
+    await op.close();
+  }
+
   // 7. 幅 375px・320px で横にはみ出さない（トップページはログインの前に測る）
   for (const width of [375, 320]) {
     const sp = await browser.newPage({ viewport: { width, height: 800 } });
@@ -635,13 +714,13 @@ try {
     const tw = await sp.evaluate(() => document.documentElement.scrollWidth);
     check(`幅 ${width}px：/（トップ）`, tw <= width, `scrollWidth ${tw}`);
     await login(sp);
-    for (const path of ['/products', '/moves/new', '/moves/bulk', '/history', '/history/2/correct', '/products/new', '/products/2/edit', '/sales', '/stocktake', '/stocktakes']) {
+    for (const path of ['/products', '/moves/new', '/moves/bulk', '/history', '/history/2/correct', '/products/new', '/products/2/edit', '/sales', '/orders', '/stocktake', '/stocktakes']) {
       await go(sp, path);
       if (path === '/moves/bulk') await sp.locator('.bulk-search').fill('豆');
       const w = await sp.evaluate(() => document.documentElement.scrollWidth);
       check(`幅 ${width}px：${path}`, w <= width, `scrollWidth ${w}`);
       // E2E_SHOTS（フォルダ）を付けて動かすと、絵の見え方を確かめる画面写真を残す（2026-12-05）
-      if (process.env.E2E_SHOTS && (path === '/products' || path === '/products/new')) {
+      if (process.env.E2E_SHOTS && (path === '/products' || path === '/products/new' || path === '/orders')) {
         await sp.screenshot({ path: `${process.env.E2E_SHOTS}/${width}${path.replaceAll('/', '-')}.png`, fullPage: true });
       }
       if (width !== 375) continue;

@@ -448,7 +448,7 @@ fieldset:disabled { opacity: 0.5; }
 
 @media print {
   body, .app { background: #fff; }
-  .app-header, nav, .no-print { display: none !important; }
+  .app-header, nav, footer, .no-print { display: none !important; }
   .print-only { display: block; }
   .po-print { color: #000; font-size: 11pt; }
   .po-print h1 { font-size: 18pt; text-align: center; }

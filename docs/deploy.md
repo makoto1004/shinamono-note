@@ -414,6 +414,17 @@ docker compose -f compose.prod.yaml start api
 - 費用：新しいインスタンスの分が、元と同じだけかかる。古いほうは、不要になったら消す（二重に払わない）。
 - 確かめ方：手順 8 の項目が通る。
 
+**（2026-12-13）発注書を入れたあとで、前のアプリ（API）に戻すとき**
+
+0007（たのんだ数の列）を流したあとに、発注書のない前の API に戻すときは、**戻す前に**次を 1 回流す。前の API は入荷・発注の取り消し・販売終了で発注済みの印だけを外すので、たのんだ数が残っていると DB の決まり（`products_ordered_qty_needs_order`）に当たり、500 のエラーになるため。
+
+```bash
+cd ~/shinamono
+docker compose -f compose.prod.yaml exec -T db psql -U sorosoro -d sorosoro -c "UPDATE products SET ordered_qty = NULL;"
+```
+
+- 入荷待ちの商品の「たのんだ数」は消える（発注済みの印と日付は残る）。
+
 ---
 
 ## 手順 8　公開できたか確かめる
