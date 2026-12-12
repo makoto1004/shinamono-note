@@ -11,6 +11,7 @@ import HistoryPage from './pages/HistoryPage';
 import ProductEditPage from './pages/ProductEditPage';
 import ProductListPage from './pages/ProductListPage';
 import ProductNewPage from './pages/ProductNewPage';
+import PurchaseOrderPage from './pages/PurchaseOrderPage';
 import SalesPage from './pages/SalesPage';
 import StockMovePage from './pages/StockMovePage';
 import StocktakeDetailPage from './pages/StocktakeDetailPage';
@@ -35,6 +36,7 @@ const router = createBrowserRouter(
             <Route path="/history" element={<HistoryPage />} />
             <Route path="/history/:id/correct" element={<CorrectPage />} />
             <Route path="/sales" element={<SalesPage />} />
+            <Route path="/orders" element={<PurchaseOrderPage />} />
             <Route path="/stocktake" element={<StocktakePage />} />
             <Route path="/stocktakes" element={<StocktakeListPage />} />
             <Route path="/stocktakes/:id" element={<StocktakeDetailPage />} />
