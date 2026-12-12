@@ -109,6 +109,9 @@ export type ApiProduct = {
   status: 'active' | 'ended';
   ordered_at: string | null;
   order_canceled_at: string | null;
+  // いつもの発注数・たのんだ数（2026-12-13 追加。発注書）
+  usual_order_qty: number | null;
+  ordered_qty: number | null;
 };
 
 export type ApiMovement = {

@@ -89,6 +89,7 @@ export default function ProductForm({ initial, showStock, submitLabel, onSubmit 
       {showStock && field('stock', '最初の在庫数', { required: true, inputMode: 'numeric', hint: '今ある数。あとから増やす・減らすときは「入出荷」で記録します' })}
       {field('reorderPoint', '発注点', { required: true, inputMode: 'numeric', hint: 'この数以下になったら「残り少ない」と表示します。目安：1 日に売れる数 × 届くまでの日数 ＋ 予備（例：2 × 3 ＋ 4 ＝ 10）' })}
       {field('supplier', '仕入れ先', { maxLength: LIMITS.supplier })}
+      {field('usualOrderQty', 'いつもの発注数（任意）', { inputMode: 'numeric', hint: '発注書に最初から入る数。ケースで仕入れるなら 1 ケースの数など' })}
       {field('costPrice', '仕入れ価格（円・1個あたり）', { inputMode: 'numeric' })}
       {field('salePrice', '売値（円・1個あたり・税込）', { inputMode: 'numeric', hint: '売上・粗利の画面で使います' })}
       <div className="form-actions">

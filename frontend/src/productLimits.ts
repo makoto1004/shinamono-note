@@ -8,6 +8,7 @@ export const LIMITS = {
   note: 200, // 入出荷・棚卸しのメモ（文字）
   count: 999999, // 在庫・発注点・数（個）
   price: 9999999, // 仕入れ価格・売値（円）
+  orderQty: 99999, // いつもの発注数・たのんだ数（個。2026-12-13）
 } as const;
 
 // 数の入力を読む。全角の数字・カンマも受け付ける（業務ルール 3 章）。整数でなければ null
@@ -16,7 +17,7 @@ export function parseCount(text: string): number | null {
   return /^\d+$/.test(s) ? Number(s) : null;
 }
 
-type LimitInput = { name: string; code: string; supplier: string; stock: string; reorderPoint: string; costPrice: string; salePrice: string };
+type LimitInput = { name: string; code: string; supplier: string; stock: string; reorderPoint: string; costPrice: string; salePrice: string; usualOrderQty?: string };
 type LimitErrors = Partial<Record<keyof LimitInput, string>>;
 
 // 文字数は API と同じく、前後の空白を除いた文字の数（サロゲートペアも 1 文字）
@@ -38,5 +39,6 @@ export function checkProductLimits(input: LimitInput, checkStock: boolean): Limi
   if (over(input.reorderPoint, LIMITS.count)) e.reorderPoint = `発注点は ${count} までで入れてください`;
   if (over(input.costPrice, LIMITS.price)) e.costPrice = `仕入れ価格は ${price} 円までで入れてください`;
   if (over(input.salePrice, LIMITS.price)) e.salePrice = `売値は ${price} 円までで入れてください`;
+  if (over(input.usualOrderQty ?? '', LIMITS.orderQty)) e.usualOrderQty = `いつもの発注数は ${LIMITS.orderQty.toLocaleString('ja-JP')} までで入れてください`;
   return e;
 }

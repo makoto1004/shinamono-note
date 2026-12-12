@@ -6,7 +6,7 @@ import { checkProductLimits, LIMITS, parseCount } from './productLimits.ts';
 const ok = { name: 'ブレンド', code: 'CF-001', supplier: '', stock: '10', reorderPoint: '5', costPrice: '', salePrice: '' };
 
 test('上限は DB・API と同じ', () => {
-  assert.deepEqual(LIMITS, { name: 100, code: 32, supplier: 100, note: 200, count: 999999, price: 9999999 });
+  assert.deepEqual(LIMITS, { name: 100, code: 32, supplier: 100, note: 200, count: 999999, price: 9999999, orderQty: 99999 });
 });
 
 test('上限ちょうどはエラーにならない', () => {
@@ -30,6 +30,12 @@ test('在庫・発注点は 999,999 まで、値段は 9,999,999 円まで', () 
   assert.equal(r.reorderPoint, '発注点は 999,999 までで入れてください');
   assert.equal(r.costPrice, '仕入れ価格は 9,999,999 円までで入れてください');
   assert.equal(r.salePrice, '売値は 9,999,999 円までで入れてください');
+});
+
+test('いつもの発注数は 99,999 まで（空はよい）', () => {
+  assert.equal(checkProductLimits({ ...ok, usualOrderQty: '100000' }, true).usualOrderQty, 'いつもの発注数は 99,999 までで入れてください');
+  assert.equal(checkProductLimits({ ...ok, usualOrderQty: '99999' }, true).usualOrderQty, undefined);
+  assert.equal(checkProductLimits({ ...ok, usualOrderQty: '' }, true).usualOrderQty, undefined);
 });
 
 test('編集では在庫を確かめない', () => {

@@ -105,6 +105,10 @@ export default function ProductListPage() {
         {outOfStock > 0 && <span className="empty-stock-count">在庫なし {outOfStock} 件</span>}
       </p>
       <p className="note-line">在庫は最後に出荷を記録した時点の数です。</p>
+      {/* 未発注があれば、発注書の画面へ（2026-12-13） */}
+      {unordered > 0 && (
+        <p className="order-sheet-link"><Link to="/orders" className="button small">未発注 {unordered} 件の発注書を作る</Link></p>
+      )}
 
       <div className="filters">
         <input type="search" placeholder="商品名・商品コードで探す" value={query} onChange={(e) => setQuery(e.target.value)} aria-label="商品を探す" />
@@ -148,7 +152,7 @@ export default function ProductListPage() {
                   <StockBar stock={p.stock} reorderPoint={p.reorderPoint} state={state} />
                   {state === 'waiting' && p.orderedAt && (
                     <div className="order-mark">
-                      発注済み {shortDate(p.orderedAt)}
+                      発注済み {shortDate(p.orderedAt)}{p.orderedQty !== null && `・${p.orderedQty} 個`}
                       <button type="button" className="link-button small" onClick={(e) => { stop(e); cancelOrder(p); }}>発注を取り消す</button>
                     </div>
                   )}
