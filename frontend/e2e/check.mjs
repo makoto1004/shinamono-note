@@ -656,6 +656,8 @@ try {
     check('いつもの発注数がない商品は空', (await qty('発注の試し 紙ひも').inputValue()) === '');
     const markButton = op.getByRole('button', { name: '選んだ商品を発注済みにする' });
     check('数が空なら発注済みにできない', await markButton.isDisabled());
+    const faded = await markButton.evaluate((el) => Number(getComputedStyle(el).opacity));
+    check('押せないボタンは薄い色になる', faded < 0.7, 'opacity ' + faded);
     check('数が空の行にエラー', (await op.locator('.po-error').count()) === 1);
     await qty('発注の試し 紙ひも').fill('30');
     let text = await mail();

@@ -60,6 +60,8 @@ a { color: var(--accent); }
 .button.small { min-height: 44px; padding: 0 12px; font-size: 0.9rem; }
 .button.danger { border-color: var(--danger); color: var(--danger); background: transparent; }
 .button.wide { width: 100%; }
+/* 押せないボタンは薄くして、押せるときと見分けられるようにする */
+.button:disabled { opacity: 0.45; cursor: not-allowed; }
 .link-button { min-height: 44px; display: inline-flex; align-items: center; background: none; border: none; color: var(--muted); font: inherit; cursor: pointer; text-decoration: underline; padding: 8px; }
 
 /* 一覧の上のまとめ */
@@ -247,7 +249,7 @@ h2, .day-head { font-family: var(--font-heading); }
 @media (prefers-reduced-motion: no-preference) {
   .flash { animation: flash-pop 0.25s ease-out; }
   .button, .tab, .segmented button, .stepper button { transition: transform 0.08s, background-color 0.15s; }
-  .button:active, .tab:active, .segmented button:active, .stepper button:active:not(:disabled) { transform: translateY(1px) scale(0.98); }
+  .button:active:not(:disabled), .tab:active, .segmented button:active, .stepper button:active:not(:disabled) { transform: translateY(1px) scale(0.98); }
   .product { transition: border-color 0.15s, box-shadow 0.15s; }
   .product:hover { box-shadow: 3px 3px 0 var(--line); }
 }
