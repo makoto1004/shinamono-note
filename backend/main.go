@@ -129,6 +129,11 @@ func newHandler(db *sql.DB, cfg config, a authenticator, shop shopResolver) http
 }
 
 func main() {
+	// `api notify [--dry-run]`：毎朝のメール通知だけをして終わる（サーバーは起動しない。notify.go）
+	if len(os.Args) > 1 && os.Args[1] == "notify" {
+		notifyMain(os.Args[2:])
+		return
+	}
 	cfg, err := loadConfig()
 	if err != nil {
 		log.Fatal(err)
