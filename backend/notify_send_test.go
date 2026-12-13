@@ -64,8 +64,21 @@ type fakeSMTP struct {
 	finished chan struct{}
 }
 
+// 偽のサーバーのふるまい：dataReply は DATA の後の返事（空なら 250）、dropQuit は QUIT に返事をせず切る
+type fakeOpts struct {
+	offerTLS  bool
+	dataReply string
+	dropQuit  bool
+}
+
 func startFakeSMTP(t *testing.T, offerTLS bool, cert tls.Certificate) *fakeSMTP {
 	t.Helper()
+	return startFakeSMTPWith(t, cert, fakeOpts{offerTLS: offerTLS})
+}
+
+func startFakeSMTPWith(t *testing.T, cert tls.Certificate, o fakeOpts) *fakeSMTP {
+	t.Helper()
+	offerTLS := o.offerTLS
 	ln, err := net.Listen("tcp", "127.0.0.1:0")
 	if err != nil {
 		t.Fatal(err)
@@ -127,8 +140,15 @@ func startFakeSMTP(t *testing.T, offerTLS bool, cert tls.Certificate) *fakeSMTP 
 				f.mu.Lock()
 				f.data, f.sawData = b.String(), true
 				f.mu.Unlock()
-				w("250 ok\r\n")
+				if o.dataReply != "" {
+					w(o.dataReply + "\r\n")
+				} else {
+					w("250 ok\r\n")
+				}
 			case cmd == "QUIT":
+				if o.dropQuit {
+					return
+				}
 				w("221 bye\r\n")
 				return
 			default:
@@ -201,5 +221,33 @@ func TestSendMailDelivers(t *testing.T) {
 	}
 	if len(f.rcpt) != 1 || !strings.Contains(f.rcpt[0], "<to@example.com>") {
 		t.Errorf("RCPT：%v", f.rcpt)
+	}
+}
+
+// SES のサンドボックスは、確認していないアドレスをエラー文に入れて返す。ログに出さないよう伏せる
+func TestSendMailHidesAddressInError(t *testing.T) {
+	cert, clientTLS := testCert(t)
+	f := startFakeSMTPWith(t, cert, fakeOpts{offerTLS: true,
+		dataReply: "554 Message rejected: Email address is not verified. The following identities failed the check in region AP-NORTHEAST-1: to@example.com, from@example.com"})
+	msg := buildMessage("from@example.com", "to@example.com", "件名", "本文\n", time.Now())
+	err := sendMail(fakeSettings(t, f, clientTLS), "from@example.com", "to@example.com", msg)
+	if err == nil {
+		t.Fatal("554 ならエラーのはず")
+	}
+	if strings.Contains(err.Error(), "@") {
+		t.Errorf("エラーにアドレスが出ている：%v", err)
+	}
+	if !strings.Contains(err.Error(), "554") {
+		t.Errorf("SMTP の返事のコードは残すはず：%v", err)
+	}
+}
+
+// 受け付けられた（DATA の後に 250）あとで QUIT が切れても、送れたものとして扱う（失敗と出て手で送り直し、2 通届くのを防ぐ）
+func TestSendMailIgnoresQuitAfterAccepted(t *testing.T) {
+	cert, clientTLS := testCert(t)
+	f := startFakeSMTPWith(t, cert, fakeOpts{offerTLS: true, dropQuit: true})
+	msg := buildMessage("from@example.com", "to@example.com", "件名", "本文\n", time.Now())
+	if err := sendMail(fakeSettings(t, f, clientTLS), "from@example.com", "to@example.com", msg); err != nil {
+		t.Errorf("受け付けられたあとなので成功のはず：%v", err)
 	}
 }

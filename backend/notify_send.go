@@ -11,6 +11,7 @@ import (
 	"mime"
 	"net"
 	"net/smtp"
+	"regexp"
 	"strings"
 	"time"
 )
@@ -43,8 +44,19 @@ func buildMessage(from, to, subject, body string, now time.Time) []byte {
 	return []byte(b.String())
 }
 
-// SMTP で 1 通送る。STARTTLS がないサーバーには送らない
+// SMTP で 1 通送る。STARTTLS がないサーバーには送らない。
+// エラー文にはメールアドレスを出さない（SES は確認していないアドレスを返事に入れてくる。ログに残さないため）
 func sendMail(s smtpSettings, from, to string, msg []byte) error {
+	if err := sendMailRaw(s, from, to, msg); err != nil {
+		return errors.New(addressLike.ReplaceAllString(err.Error(), "<アドレス>"))
+	}
+	return nil
+}
+
+// メールアドレスらしい文字のならび（伏せるため）
+var addressLike = regexp.MustCompile(`[^\s<>"',;:@]+@[^\s<>"',;]+`)
+
+func sendMailRaw(s smtpSettings, from, to string, msg []byte) error {
 	conn, err := net.DialTimeout("tcp", net.JoinHostPort(s.Host, s.Port), 15*time.Second)
 	if err != nil {
 		return fmt.Errorf("SMTP サーバーにつながりません：%w", err)
@@ -88,5 +100,7 @@ func sendMail(s smtpSettings, from, to string, msg []byte) error {
 	if err := w.Close(); err != nil {
 		return err
 	}
-	return c.Quit()
+	// ここまで来れば受け付けられている。QUIT が失敗しても成功として扱う（失敗と出て送り直し、2 通届くのを防ぐ）
+	_ = c.Quit()
+	return nil
 }
