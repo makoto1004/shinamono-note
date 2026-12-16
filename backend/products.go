@@ -29,12 +29,16 @@ type productJSON struct {
 	Supplier     *string    `json:"supplier"`
 	CostPrice    *int       `json:"cost_price"`
 	SalePrice    *int       `json:"sale_price"`
+	Icon         *string    `json:"icon"` // 商品の絵（2026-12-05 追加）。null は絵なし
 	StockValue   *int64     `json:"stock_value"`
 	Status       string     `json:"status"`
 	IsLow        bool       `json:"is_low"`
 	OrderedAt    *time.Time `json:"ordered_at"`
 	// 発注を取り消した日時（R9。2026-11-28 追加）
 	OrderCanceledAt *time.Time `json:"order_canceled_at"`
+	// いつもの発注数・たのんだ数（2026-12-13 追加。発注書）。null は未登録・数の記録なし
+	UsualOrderQty *int `json:"usual_order_qty"`
+	OrderedQty    *int `json:"ordered_qty"`
 	OrderState      string     `json:"order_state"`
 	CreatedAt       time.Time  `json:"created_at"`
 	UpdatedAt       time.Time  `json:"updated_at"`
@@ -57,11 +61,11 @@ type productList struct {
 // 商品の 1 行を読む SELECT の列（is_low・order_state・stock_value は DB で計算する）
 // R4：販売中で 在庫 ≦ 発注点 なら残り少ない。R9：発注済みの印があれば入荷待ち
 const productColumns = `
-	id, code, name, stock, reorder_point, supplier, cost_price, sale_price,
+	id, code, name, stock, reorder_point, supplier, cost_price, sale_price, icon,
 	cost_price::bigint * stock AS stock_value,
 	status,
 	(status = 'active' AND stock <= reorder_point) AS is_low,
-	ordered_at, order_canceled_at,
+	ordered_at, order_canceled_at, usual_order_qty, ordered_qty,
 	CASE
 		WHEN ordered_at IS NOT NULL THEN 'waiting'
 		WHEN status = 'active' AND stock <= reorder_point THEN 'unordered'
@@ -73,17 +77,21 @@ type scanner interface{ Scan(dest ...any) error }
 
 func scanProduct(s scanner) (productJSON, error) {
 	var p productJSON
-	var supplier sql.NullString
+	var supplier, icon sql.NullString
 	var cost, sale sql.NullInt64
 	var value sql.NullInt64
 	var ordered, canceled sql.NullTime
-	err := s.Scan(&p.ID, &p.Code, &p.Name, &p.Stock, &p.ReorderPoint, &supplier, &cost, &sale,
-		&value, &p.Status, &p.IsLow, &ordered, &canceled, &p.OrderState, &p.CreatedAt, &p.UpdatedAt)
+	var usualQty, orderedQty sql.NullInt64
+	err := s.Scan(&p.ID, &p.Code, &p.Name, &p.Stock, &p.ReorderPoint, &supplier, &cost, &sale, &icon,
+		&value, &p.Status, &p.IsLow, &ordered, &canceled, &usualQty, &orderedQty, &p.OrderState, &p.CreatedAt, &p.UpdatedAt)
 	if err != nil {
 		return p, err
 	}
 	if supplier.Valid {
 		p.Supplier = &supplier.String
+	}
+	if icon.Valid {
+		p.Icon = &icon.String
 	}
 	if cost.Valid {
 		c := int(cost.Int64)
@@ -101,6 +109,14 @@ func scanProduct(s scanner) (productJSON, error) {
 	}
 	if ordered.Valid {
 		p.OrderedAt = &ordered.Time
+	}
+	if usualQty.Valid {
+		n := int(usualQty.Int64)
+		p.UsualOrderQty = &n
+	}
+	if orderedQty.Valid {
+		n := int(orderedQty.Int64)
+		p.OrderedQty = &n
 	}
 	return p, nil
 }
@@ -206,6 +222,8 @@ type productCreate struct {
 	Supplier     *string `json:"supplier"`
 	CostPrice    *int    `json:"cost_price"`
 	SalePrice    *int    `json:"sale_price"`
+	Icon         *string `json:"icon"`
+	UsualOrderQty *int   `json:"usual_order_qty"` // いつもの発注数（任意。2026-12-13）
 }
 
 // 文字の項目を確かめる。前後の空白を取り、空・長すぎるときは f に理由を入れる
@@ -253,7 +271,9 @@ func (in *productCreate) validate() map[string]string {
 	checkText(f, "supplier", in.Supplier, "仕入れ先", 100, false)
 	checkInt(f, "cost_price", in.CostPrice, "仕入れ価格", 0, 9999999, false)
 	checkInt(f, "sale_price", in.SalePrice, "売値", 0, 9999999, false)
+	checkInt(f, "usual_order_qty", in.UsualOrderQty, "いつもの発注数", 1, 99999, false)
 	in.Supplier = emptyToNil(in.Supplier)
+	in.Icon = checkIcon(f, in.Icon)
 	return f
 }
 
@@ -278,10 +298,10 @@ func (h *productHandler) create(w http.ResponseWriter, r *http.Request) {
 	defer tx.Rollback()
 
 	p, err := scanProduct(tx.QueryRowContext(r.Context(), `
-		INSERT INTO products (shop_id, code, name, stock, reorder_point, supplier, cost_price, sale_price)
-		VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
+		INSERT INTO products (shop_id, code, name, stock, reorder_point, supplier, cost_price, sale_price, icon, usual_order_qty)
+		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
 		RETURNING `+productColumns,
-		identityFrom(r).ShopID, *in.Code, *in.Name, *in.InitialStock, *in.ReorderPoint, in.Supplier, in.CostPrice, in.SalePrice))
+		identityFrom(r).ShopID, *in.Code, *in.Name, *in.InitialStock, *in.ReorderPoint, in.Supplier, in.CostPrice, in.SalePrice, in.Icon, in.UsualOrderQty))
 	if err != nil {
 		var pqErr *pq.Error
 		if errors.As(err, &pqErr) && pqErr.Code == "23505" && pqErr.Constraint == "products_shop_code_key" {

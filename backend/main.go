@@ -144,9 +144,12 @@ func newHandler(db *sql.DB, cfg config, a authenticator, shop shopResolver) http
 	mux.HandleFunc("PATCH /api/products/{id}", p.update)
 	mux.HandleFunc("PATCH /api/products/{id}/status", p.setStatus)
 	mux.HandleFunc("PATCH /api/products/{id}/order", p.setOrder)
+	// 2026-12-13 追加：発注書（まとめて発注済みにする・お店の名前）
+	mux.HandleFunc("POST /api/products/order", p.orderBulk)
+	mux.HandleFunc("GET /api/shop", p.shop)
 	mux.HandleFunc("GET /api/stock-movements", m.list)
 	mux.HandleFunc("POST /api/stock-movements", m.create)
-	mux.HandleFunc("POST /api/stock-movements/bulk", m.bulkOut)
+	mux.HandleFunc("POST /api/stock-movements/bulk", m.bulkMove)
 	// 2026-11-28 追加：記録を 1 件取る・訂正（S8）、売上・粗利（S9）
 	mux.HandleFunc("GET /api/stock-movements/{id}", m.get)
 	mux.HandleFunc("POST /api/stock-movements/{id}/correct", m.correct)
@@ -167,6 +170,11 @@ func newHandler(db *sql.DB, cfg config, a authenticator, shop shopResolver) http
 }
 
 func main() {
+	// `api notify [--dry-run]`：毎朝のメール通知だけをして終わる（サーバーは起動しない。notify.go）
+	if len(os.Args) > 1 && os.Args[1] == "notify" {
+		notifyMain(os.Args[2:])
+		return
+	}
 	cfg, err := loadConfig()
 	if err != nil {
 		log.Fatal(err)

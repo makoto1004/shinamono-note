@@ -3,7 +3,7 @@
 // 下に「この内容で記録されます」として、足す記録と在庫の変わり方をその場で出す
 import { useState, type FormEvent } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
-import { canCorrect, KIND_LABEL, parseCount, useStore, type FieldErrors } from '../store';
+import { canCorrect, isOutgoing, KIND_LABEL, MOVE_KIND_LABEL, parseCount, useStore, type FieldErrors, type MoveKind } from '../store';
 
 // '2026-11-12T17:10' → '11月12日 17:10'
 function longDateTime(s: string): string {
@@ -38,7 +38,8 @@ function CorrectForm({ originalId }: { originalId: number }) {
 
   // 正しい内容の初めは、もとの記録と同じ。もとの商品が販売終了なら、商品は選び直してもらう
   const [productId, setProductId] = useState(origProduct?.active ? String(original.productId) : '');
-  const [kind, setKind] = useState<'in' | 'out'>(original.kind === 'in' ? 'in' : 'out');
+  // 種類は入荷・出荷（販売）・破損から選ぶ。販売と破損の取り違えも直せる（講師の指摘 3 回目 ②）
+  const [kind, setKind] = useState<MoveKind>(original.kind === 'in' || original.kind === 'damage' ? original.kind : 'out');
   const [quantity, setQuantity] = useState(String(original.quantity));
   const [note, setNote] = useState('');
   const [cancelOnly, setCancelOnly] = useState(false);
@@ -46,12 +47,12 @@ function CorrectForm({ originalId }: { originalId: number }) {
   const [saving, setSaving] = useState(false);
 
   const q = parseCount(quantity);
-  const reverseKind = original.kind === 'in' ? 'out' : 'in';
+  const reverseKind: MoveKind = original.kind === 'in' ? 'out' : 'in';
 
   // 足す記録と在庫の変わり方。API と同じく「取り消し → 訂正後」で途中の在庫がマイナスなら、
   // 「訂正後 → 取り消し」の順にする（入荷の数を直すとき、少し売れたあとでも直せるように）
   const nameOf = (pid: number) => products.find((p) => p.id === pid)?.name ?? '（不明）';
-  type Step = { label: string; productId: number; kind: 'in' | 'out'; qty: number };
+  type Step = { label: string; productId: number; kind: MoveKind; qty: number };
   type Row = Step & { before: number; after: number };
   const steps: Step[] = [{ label: '取り消し', productId: original.productId, kind: reverseKind, qty: original.quantity }];
   const replacementReady = !cancelOnly && productId !== '' && q !== null && q >= 1;
@@ -60,7 +61,7 @@ function CorrectForm({ originalId }: { originalId: number }) {
     const stocks = new Map(products.map((p) => [p.id, p.stock]));
     return order.map((s) => {
       const before = stocks.get(s.productId) ?? 0;
-      const after = s.kind === 'in' ? before + s.qty : before - s.qty;
+      const after = isOutgoing(s.kind) ? before - s.qty : before + s.qty;
       stocks.set(s.productId, after);
       return { ...s, before, after };
     });
@@ -125,9 +126,11 @@ function CorrectForm({ originalId }: { originalId: number }) {
             {errors.productId && <p className="error" id="product-error">{errors.productId}</p>}
           </div>
           <div className="segmented" role="group" aria-label="種類">
-            <button type="button" aria-pressed={kind === 'in'} className={kind === 'in' ? 'on' : ''} onClick={() => setKind('in')}>入荷</button>
-            <button type="button" aria-pressed={kind === 'out'} className={kind === 'out' ? 'on out' : ''} onClick={() => setKind('out')}>出荷</button>
+            {(['in', 'out', 'damage'] as const).map((k) => (
+              <button key={k} type="button" aria-pressed={kind === k} className={kind === k ? (isOutgoing(k) ? 'on out' : 'on') : ''} onClick={() => setKind(k)}>{MOVE_KIND_LABEL[k]}</button>
+            ))}
           </div>
+          {kind === 'damage' && <p className="hint">破損は在庫だけ減らし、売上には入れません。</p>}
           <div className={`field ${errors.quantity ? 'has-error' : ''}`}>
             <label htmlFor="quantity">数</label>
             <div className="stepper">

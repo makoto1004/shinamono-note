@@ -42,7 +42,7 @@ export default function ProductEditPage() {
           <div className="order-row">
             {product.orderedAt ? (
               <>
-                <span>発注済み {shortDate(product.orderedAt)}</span>
+                <span>発注済み {shortDate(product.orderedAt)}{product.orderedQty !== null && `・${product.orderedQty} 個`}</span>
                 {/* 発注を取り消したとき・仕入れ先が品切れのとき・押し間違えたときに使う（R9。2026-11-28 に「印を外す」から名前を変えた） */}
                 <button
                   type="button"

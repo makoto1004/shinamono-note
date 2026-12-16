@@ -5,12 +5,13 @@ import { createBrowserRouter, createRoutesFromElements, Navigate, Route, RouterP
 import AuthCallbackPage from './pages/AuthCallbackPage';
 import Layout from './components/Layout';
 import { StoreProvider } from './store';
-import BulkOutPage from './pages/BulkOutPage';
+import BulkMovePage from './pages/BulkMovePage';
 import CorrectPage from './pages/CorrectPage';
 import HistoryPage from './pages/HistoryPage';
 import ProductEditPage from './pages/ProductEditPage';
 import ProductListPage from './pages/ProductListPage';
 import ProductNewPage from './pages/ProductNewPage';
+import PurchaseOrderPage from './pages/PurchaseOrderPage';
 import SalesPage from './pages/SalesPage';
 import StockMovePage from './pages/StockMovePage';
 import StocktakeDetailPage from './pages/StocktakeDetailPage';
@@ -31,10 +32,11 @@ const router = createBrowserRouter(
             <Route path="/products/new" element={<ProductNewPage />} />
             <Route path="/products/:id/edit" element={<ProductEditPage />} />
             <Route path="/moves/new" element={<StockMovePage />} />
-            <Route path="/moves/bulk" element={<BulkOutPage />} />
+            <Route path="/moves/bulk" element={<BulkMovePage />} />
             <Route path="/history" element={<HistoryPage />} />
             <Route path="/history/:id/correct" element={<CorrectPage />} />
             <Route path="/sales" element={<SalesPage />} />
+            <Route path="/orders" element={<PurchaseOrderPage />} />
             <Route path="/stocktake" element={<StocktakePage />} />
             <Route path="/stocktakes" element={<StocktakeListPage />} />
             <Route path="/stocktakes/:id" element={<StocktakeDetailPage />} />

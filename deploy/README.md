@@ -7,6 +7,7 @@
 - `compose.prod.yaml`：サーバーで動かす db・api・caddy。tar.gz の直下に入る。
 - `Caddyfile`：https の設定と、`/api/` は API、それ以外は画面を返す設定。
 - `backup.sh`：毎晩のデータベースの書き出し（7 日分を残す）。サーバーの cron から動かす。
+- `notify.sh`：毎朝の残り少ない商品のメール通知（2026-12-13）。サーバーの cron から動かす。`bash notify.sh --dry-run` で、送らずに文だけを見られる。
 - `.env.prod.example`：サーバーに置く `.env.prod`（パスワードなど。Git に入れない）の見本。
 - `out/`：できた tar.gz の置き場所。Git に入れない。
 - `.dockerignore`：Docker のビルドに送るのを `api` だけにする（.env.prod などを送らない）。tar.gz の直下に入る。

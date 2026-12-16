@@ -1,7 +1,8 @@
 package main
 
 // 売上・粗利（GET /api/reports/sales?month=2026-11、画面 S9・F9・R11。2026-11-28 追加）
-// 表は足さず、出荷の記録と商品の今の売値・仕入れ価格から計算する（business-rules.md 4-4）
+// 出荷の記録と、記録した時の売値・仕入れ価格（stock_movements.sale_price・cost_price）から計算する（business-rules.md 4-4）。
+// 2026-12-07 から：商品の値段をあとで変えても過去の月は変わらない。破損（damage）は数えない
 
 import (
 	"context"
@@ -53,6 +54,7 @@ const salesSQL = `
 	), moves AS (
 		SELECT m.product_id,
 		       CASE WHEN m.kind = 'out' THEN m.quantity ELSE -m.quantity END AS qty,
+		       m.sale_price, m.cost_price,
 		       COALESCE(r.business_date, (r.occurred_at AT TIME ZONE 'Asia/Tokyo')::date) AS counted_on
 		  FROM stock_movements m
 		  JOIN chain ON chain.id = m.id
@@ -62,16 +64,17 @@ const salesSQL = `
 		   AND ((m.kind = 'out' AND m.corrects_id IS NULL)
 		        OR (m.corrects_id IS NOT NULL AND o.kind = 'out'))
 	), sold AS (
-		SELECT product_id, sum(qty) AS qty
+		-- 売上・原価は記録ごとの「数 × 値段」の和。値段が空の記録が 1 件でもあれば、その商品は空（画面は「―」）
+		SELECT product_id, sum(qty) AS qty,
+		       CASE WHEN bool_and(sale_price IS NOT NULL) THEN sum(qty * sale_price::bigint) END AS sales,
+		       CASE WHEN bool_and(cost_price IS NOT NULL) THEN sum(qty * cost_price::bigint) END AS cost
 		  FROM moves
 		 WHERE counted_on >= ($2 || '-01')::date
 		   AND counted_on <  (($2 || '-01')::date + interval '1 month')::date
 		 GROUP BY product_id
 		HAVING sum(qty) > 0
 	)
-	SELECT p.id, p.code, p.name, s.qty,
-	       s.qty * p.sale_price::bigint AS sales,
-	       s.qty * p.cost_price::bigint AS cost
+	SELECT p.id, p.code, p.name, s.qty, s.sales, s.cost
 	  FROM sold s
 	  JOIN products p ON p.id = s.product_id AND p.shop_id = $1
 	 ORDER BY sales DESC NULLS LAST, p.code`

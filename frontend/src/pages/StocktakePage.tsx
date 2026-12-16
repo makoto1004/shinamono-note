@@ -3,7 +3,7 @@
 // 数えている途中の数はサーバーに保存しないので、入れた数があるまま離れるときは確認を出す
 import { useEffect, useRef, useState } from 'react';
 import { Link, useBlocker, useNavigate } from 'react-router-dom';
-import { parseCount, useStore, type Product } from '../store';
+import { LIMITS, parseCount, useStore, type Product } from '../store';
 import { jstToday } from '../jst';
 import { signedCount as signed, signedYen } from '../signed';
 
@@ -33,6 +33,8 @@ export default function StocktakePage() {
   const [bookAt, setBookAt] = useState<Record<number, number>>({});
   // 商品の番号 → 原因のメモ
   const [notes, setNotes] = useState<Record<number, string>>({});
+  // 棚卸し全体のメモ（DB の stocktakes.note。2026-12-07 に画面に出した。講師の指摘 3 回目 ⑦）
+  const [stocktakeNote, setStocktakeNote] = useState('');
   const [rowErrors, setRowErrors] = useState<Record<number, string>>({});
   const [message, setMessage] = useState('');
   const [confirming, setConfirming] = useState(false);
@@ -103,7 +105,7 @@ export default function StocktakePage() {
     setMessage('');
     const r = await recordStocktake({
       businessDate: date,
-      note: '',
+      note: stocktakeNote,
       items: lines.map((l) => ({ productId: l.product.id, bookStock: l.book, counted: l.counted, note: notes[l.product.id] ?? '' })),
     });
     setBusy(false);
@@ -188,6 +190,10 @@ export default function StocktakePage() {
         )}
         <p className="hint">数えた商品 {lines.length} 件・ズレなし {lines.length - diffs.length} 件・数えていない商品 {notCounted} 件</p>
         {notCounted > 0 && <p className="note-line">数えていない商品が {notCounted} 件あります（在庫は変えません）</p>}
+        <div className="field">
+          <label htmlFor="stocktake-note">メモ<span className="opt">任意</span></label>
+          <input id="stocktake-note" value={stocktakeNote} maxLength={LIMITS.note} onChange={(e) => setStocktakeNote(e.target.value)} placeholder="例：月末の棚卸し・2 人で数えた" />
+        </div>
         <div className="form-actions stack">
           <button type="button" className="button primary wide" onClick={() => void save()} disabled={busy}>
             {busy ? '記録しています…' : '棚卸しを確定する'}

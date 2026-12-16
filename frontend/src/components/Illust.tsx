@@ -22,6 +22,7 @@ export function Flash({ children }: { children: ReactNode }) {
 }
 
 // 記録できたときの一言。毎回同じ文にし、ふざけすぎない
-export function cheer(kind: 'in' | 'out'): string {
+export function cheer(kind: 'in' | 'out' | 'damage'): string {
+  if (kind === 'damage') return '記録しておけば、あとで原因を振り返れます。';
   return kind === 'in' ? '棚がにぎやかになりますね。' : '今日もおつかれさまでした。';
 }

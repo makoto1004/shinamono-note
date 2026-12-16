@@ -1,6 +1,6 @@
 # 公開の手順書：mise & しなものノートを AWS に載せる
 
-- 日付：2026-12-02
+- 日付：2026-12-02（2026-12-12 に、実際に公開したときに分かったことを書き足した）
 - 対象：運営者（AWS・DNS の操作をする人）
 - 置き方：AWS Lightsail 1 台（東京）に、データベース・API・画面を Docker で載せる。ログインは AWS Cognito。
 - アドレス：`https://shinamono.mise-register.com/`
@@ -34,6 +34,7 @@
 | 7 | 控え（バックアップ）を用意する | ブラウザの SSH・AWS コンソール |
 | 8 | 公開できたか確かめる | ブラウザ・PC |
 | 9 | 2 回目からの更新・止め方 | 各所 |
+| 10 | 毎朝のメール通知（2026-12-13） | AWS コンソール（SES）・ブラウザの SSH |
 
 ---
 
@@ -75,15 +76,38 @@ AWS コンソールの右上のリージョンを「アジアパシフィック�
 | 許可するコールバック URL | `https://shinamono.mise-register.com/auth/callback` と `http://localhost:5180/auth/callback` |
 | 許可するログアウト後の URL | `https://shinamono.mise-register.com/` と `http://localhost:5180/` |
 
+- 作り方（2026-12-12 の画面）：アプリケーションタイプで **「シングルページアプリケーション（SPA）」** を選ぶ。「従来のウェブアプリケーション」は選ばない（クライアントシークレットが付く）。
+- **クライアントシークレットは、作ったあとからは外せない。** 付いていたら、そのクライアントは使えないので、作り直す。
+- 作ったら「ログインページ」のタブで、上の表のコールバック URL・ログアウト後の URL・許可の流れ・scope に直す。続けて「ブランディング」→「マネージドログイン」のスタイルの表に、このクライアントが出ているかを見る（出ていなければ「スタイルを作成」で割り当てる。割り当てがないと、ログインページの状態が「使用不可」になる）。
 - 費用：無料の範囲。
-- 確かめ方：クライアントの画面で、上の表と同じになっている。「クライアント ID」が出る。これを `<クライアント ID>` として控える。
+- 確かめ方：
+  - クライアントの画面で、上の表と同じになっている。**「クライアントシークレット」の欄がない（または「-」）。**「クライアント ID」が出る。これを `<クライアント ID>` として控える（チャットに貼らない）。
+  - 手順 4 の `deploy/.env.build` に入れたあと、**ビルドの前に**、PC の PowerShell で次を実行する。にせのコードで通行証の受け取り口に問い合わせて、クライアントが使えるかだけを見る（値は画面に出さない）。
+
+```powershell
+$e=@{}; Get-Content deploy/.env.build | Where-Object { $_ -match '^VITE_' } | ForEach-Object { $k,$v = $_ -split '=',2; $e[$k]=$v.Trim() }
+curl.exe -s -X POST "$($e.VITE_COGNITO_DOMAIN.TrimEnd('/'))/oauth2/token" -H "Content-Type: application/x-www-form-urlencoded" --data "grant_type=authorization_code&client_id=$($e.VITE_COGNITO_CLIENT_ID)&code=00000000-0000-0000-0000-000000000000&redirect_uri=https%3A%2F%2Fshinamono.mise-register.com%2Fauth%2Fcallback&code_verifier=abcdefghijklmnopqrstuvwxyzabcdefghijklmnopq"
+```
+
+  - `{"error":"invalid_grant"}` → **正しい**（クライアントは通り、にせのコードだけが断られた）。
+  - `invalid_client_secret` → クライアントシークレットが付いている。このクライアントは使えない。作り直す。
+  - `invalid_client`（`secret` なし）→ クライアント ID が違う。貼り直す。
 
 ### 1-4　店主のアカウントを作り、sub を控える
 
 - ユーザープールの「ユーザー」から、店主のユーザーを作る（ユーザー名は `<ログイン ID>`、仮のパスワードは運営者が自分で決めて入れる。**チャットには書かない**）。
 - 店主が最初にログインするときに、パスワードの変更を求められることがある。
 - 作ったユーザーの画面にある「ユーザー ID（sub）」を、`<店主の sub>` として控える。形は `xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx`。手順 6 で使う。
-- ログインをユーザー名で行うので、店主は自分でパスワードを再設定できない（メールや電話を使わないため）。忘れたときは、運営者が Cognito のコンソールでパスワードを再設定する。
+- ログインをユーザー名で行うので、店主は自分でパスワードを再設定できない（メールや電話を使わないため）。ログインページの「Forgot your password?」も使えない。
+- 忘れたときは、運営者が **CloudShell**（AWS コンソールの上の `>_` のマーク。東京リージョンで開く）で決め直す。コンソールの「パスワードをリセット」は、メールや電話に確認コードを送る仕組みなので使えない（2026-12-12 に確かめた）。
+
+```bash
+read -rp "User name: " N; read -rsp "New password: " P; echo; aws cognito-idp admin-set-user-password --region ap-northeast-1 --user-pool-id <ユーザープール ID> --username "$N" --password "$P" --permanent && echo "PASSWORD SET"; unset P N
+```
+
+  - パスワードは入れても画面に出ない（`-s`）。`read` は前後の空白を消して保存する。
+  - `PASSWORD SET` が出れば成功。`InvalidPasswordException` はパスワードの決まり（長さ・大文字・小文字・数字・記号）に合っていない。
+- ログインに使うのは、ここで決めた**ユーザー名**（メールアドレスではない）。
 - 費用：無料の範囲。
 - 確かめ方：ユーザーの一覧に出て、状態が「確認済み」または「パスワード変更が必要」になっている。
 
@@ -202,28 +226,40 @@ pwsh deploy/build.ps1
 
 ### 5-1　ファイルを送って展開する
 
-1. Lightsail のブラウザの SSH を開き、右上のアップロードの機能で、手順 4 の `shinamono-<日時>.tar.gz` を送る（ホームフォルダーに入る）。使えないときは、ファイルを Lightsail の画面から別の方法で送る（鍵を PC に置く方法になるので、先に運営者に相談する）。
-2. 展開する。
+**Lightsail のブラウザの SSH には、ファイルをアップロードするボタンがない**（2026-12-10 に確かめた）。PC からの SSH は、ファイアウォールで閉じたまま（2-3）にするので使わない。そのため、**S3 を一時置き場にして送る**（2026-12-10・12 にこの方法で成功）。
 
-```bash
-mkdir -p ~/shinamono
-tar -xzf ~/shinamono-<日時>.tar.gz -C ~/shinamono
-cd ~/shinamono
-ls
+1. PC で、ファイルの SHA256 を控える（壊れずに届いたかを、サーバーで比べるため）。
+
+```powershell
+(Get-FileHash deploy/out/shinamono-<日時>.tar.gz).Hash.ToLower()
 ```
 
+2. AWS コンソールで S3 を開き、東京リージョンにバケットを作る（名前の例：`shinamono-deploy-<日付>-01`。**「パブリックアクセスをすべてブロック」はオンのまま**）。`shinamono-<日時>.tar.gz` をアップロードする。
+3. アップロードしたファイルを選び、「アクション」→「署名付き URL で共有」で、**30 分**の URL を作ってコピーする。**URL はチャットやスクショに出さない**（30 分の間は、だれでもファイルを取れる）。
+4. ブラウザの SSH に次を貼る。`URL:` と出たら URL を貼って Enter。
+
+```bash
+mkdir -p ~/shinamono && cd ~ && read -rp "URL: " U; U=$(grep -oE 'https://[^[:space:]~]+' <<<"$U" | head -1); F=shinamono-<日時>.tar.gz; curl -fsSL -o ~/$F "$U" && echo "<控えた SHA256>  $F" | sha256sum -c - && tar -xzf ~/$F -C ~/shinamono && echo "EXTRACTED"; unset U
+```
+
+- ブラウザの SSH の `read` に貼ると、前後に `^[[200~` と `~` が付く（貼り付けのしるし）。上の命令は、そこから URL だけを取り出している。`curl: (3) bad range` が出たら、これが原因。
+- 起動まで確かめたら、S3 のファイルとバケットを消す（「空にする」→「削除」）。置いたままでも費用はほぼ 0 円だが、公開用のファイルを残さない。次に送るときは、また作る。
 - **毎回、同じフォルダー（`~/shinamono`）に展開する。`.env.prod` もこのフォルダーに置いたままにする。** フォルダーを変えると、cron の場所がずれる。compose の `name: shinamono` でデータの置き場所（ボリューム）の名前は固定してあるが、`.env.prod` は展開先に無いと動かない。
-- 費用：無料。
-- 確かめ方：`ls` に `api`・`web`・`compose.prod.yaml`・`Caddyfile`・`backend.Dockerfile`・`migrations` が出る。
+- 費用：S3 は、数 MB を少しの時間置くだけなので、ほぼ 0 円。
+- 確かめ方：`<ファイル名>: OK` と `EXTRACTED` が出る。`ls ~/shinamono` に `api`・`web`・`compose.prod.yaml`・`Caddyfile`・`backend.Dockerfile`・`migrations` が出る。
 
 ### 5-2　`.env.prod` を作る
 
+次の命令をブラウザの SSH に貼る。ユーザープール ID とクライアント ID を聞かれるので貼る。**データベースのパスワードは、サーバーの中で自動で作る**（画面にもチャットにも出ない）。2026-12-12 にこの方法で作った。
+
 ```bash
-cd ~/shinamono
-nano .env.prod
+cd ~/shinamono && if [ -e .env.prod ]; then echo "ALREADY EXISTS"; else read -rp "Pool ID: " A; read -rp "Client ID: " C; A=$(grep -oE 'ap-northeast-1_[A-Za-z0-9]+' <<<"$A" | head -1); C=$(grep -oE '[a-z0-9]{20,32}' <<<"$C" | head -1); if [ -n "$A" ] && [ -n "$C" ]; then P=$(openssl rand -hex 24); (umask 077; printf 'POSTGRES_PASSWORD=%s\nDATABASE_URL=postgres://sorosoro:%s@db:5432/sorosoro?sslmode=disable\nCOGNITO_REGION=ap-northeast-1\nCOGNITO_USER_POOL_ID=%s\nCOGNITO_CLIENT_ID=%s\n' "$P" "$P" "$A" "$C" > .env.prod); echo "SAVED"; else echo "NG: check the IDs"; fi; unset P; fi; ls -l .env.prod
 ```
 
-次の 5 行を書く（`nano` は、Ctrl+O → Enter で保存、Ctrl+X で閉じる）。見本は `deploy/.env.prod.example`。
+- `SAVED` が出れば成功。`ALREADY EXISTS` はもう作ってある（上書きしない）。`NG` は ID の形が違う。
+- **データベースができたあとで `POSTGRES_PASSWORD` を変えない**（データベースは最初のパスワードのまま。変えると api がつながらなくなる）。
+
+手で書く場合は、次の 5 行（`nano .env.prod`。Ctrl+O → Enter で保存、Ctrl+X で閉じる）。見本は `deploy/.env.prod.example`。
 
 ```
 POSTGRES_PASSWORD=<長くランダムなパスワード>
@@ -284,6 +320,15 @@ INSERT INTO shop_users (user_sub, shop_id) VALUES ('<店主の sub>', <上の id
 
 終わったら `\q` で抜ける。
 
+1 回の貼り付けで済ませる方法（2026-12-12 に使った）：お店の名前と sub を聞かれるので貼る。2 つの登録を 1 つのまとまりで行うので、途中でエラーになったら何も入らない。
+
+```bash
+cd ~/shinamono && read -rp "Shop name: " S; read -rp "Owner sub: " U; S=$(sed -e 's/\x1b\[20[01]~//g' -e 's/~$//' <<<"$S"); U=$(grep -oE '[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}' <<<"$U" | head -1); if [ -n "$S" ] && [ -n "$U" ]; then printf '%s\n' "BEGIN;" "WITH n AS (INSERT INTO shops (name) VALUES (:'s') RETURNING id) INSERT INTO shop_users (user_sub, shop_id) SELECT :'u', id FROM n;" "COMMIT;" "SELECT s.id, s.name, length(u.user_sub) AS sub_len FROM shops s JOIN shop_users u ON u.shop_id = s.id;" | docker compose -f compose.prod.yaml exec -T db psql -U sorosoro -d sorosoro -v ON_ERROR_STOP=1 -v s="$S" -v u="$U"; else echo "NG: check the name and sub"; fi; unset S U
+```
+
+- ブラウザの SSH には日本語が入らないことがある。そのときは、メモ帳で書いた名前をコピーして貼る。
+- `COMMIT` と 1 行の表（`sub_len` が 36）が出れば成功。
+
 - 見本のデータ（schema.sql の末尾のお店・商品）は本番に入れない。
 - 費用：無料。
 - 確かめ方：
@@ -338,7 +383,8 @@ crontab -e
 ### 7-2　Lightsail の自動スナップショット
 
 - インスタンスの「スナップショット」から、**自動スナップショットをオン**にする。時刻は夜。**7 日分**残す設定にする。
-- 費用：**スナップショットは使った容量に応じて料金がかかる。画面と Lightsail の料金ページで、月いくらになるか確かめる**（この手順書では金額を決めない）。
+- 費用：**スナップショットは使った容量に応じて料金がかかる。画面と Lightsail の料金ページで、月いくらになるか確かめる**（この手順書では金額を決めない）。2026-12-12 の確認では、1 GB あたり月 0.05 ドル（自動で取ること自体は無料・2 回目からは変わった分だけ）。ディスク 40 GB なら、多くても月 2〜2.5 ドルの見込みでオンにした。
+- オンにするとき、確認の画面で「I understand.」にチェックを入れて「Yes, Enable」を押す。
 - 確かめ方：翌日以降、スナップショットの一覧に自動で作られたものが出る。
 
 ### 7-3　元に戻す手順（2 つ）
@@ -369,6 +415,17 @@ docker compose -f compose.prod.yaml start api
 - 費用：新しいインスタンスの分が、元と同じだけかかる。古いほうは、不要になったら消す（二重に払わない）。
 - 確かめ方：手順 8 の項目が通る。
 
+**（2026-12-13）発注書を入れたあとで、前のアプリ（API）に戻すとき**
+
+0007（たのんだ数の列）を流したあとに、発注書のない前の API に戻すときは、**戻す前に**次を 1 回流す。前の API は入荷・発注の取り消し・販売終了で発注済みの印だけを外すので、たのんだ数が残っていると DB の決まり（`products_ordered_qty_needs_order`）に当たり、500 のエラーになるため。
+
+```bash
+cd ~/shinamono
+docker compose -f compose.prod.yaml exec -T db psql -U sorosoro -d sorosoro -c "UPDATE products SET ordered_qty = NULL;"
+```
+
+- 入荷待ちの商品の「たのんだ数」は消える（発注済みの印と日付は残る）。
+
 ---
 
 ## 手順 8　公開できたか確かめる
@@ -394,12 +451,11 @@ docker compose -f compose.prod.yaml start api
 ### 9-1　更新のしかた（公開し直す）
 
 1. PC で `pwsh deploy/build.ps1`（手順 4）。新しい tar.gz ができる。
-2. ブラウザの SSH にアップロードする（手順 5-1 の 1）。
-3. 同じフォルダーに展開して、動かし直す。
+2. S3 経由でサーバーに送り、展開する（手順 5-1 の 1〜4。展開は上書きでよい）。
+3. 動かし直す。**先に `cd ~/shinamono` をする**（ホームのままだと「compose.prod.yaml がない」と出る）。
 
 ```bash
 cd ~/shinamono
-tar -xzf ~/shinamono-<日時>.tar.gz -C ~/shinamono   # web フォルダーは消さずに、上書きで展開する
 docker compose -f compose.prod.yaml up -d --build
 docker compose -f compose.prod.yaml restart caddy
 ```
@@ -416,7 +472,10 @@ docker compose -f compose.prod.yaml restart caddy
 
 - SQL が自動で流れるのは、データベースが最初に作られるときだけ。**将来、`database/migrations` に 0003 以降が増えたら、手で流す。**
 - （2026-12-03）0003_stocktake.sql（棚卸し）は `build.ps1` の一覧に足してある。0001・0002 だけで作ったサーバーでは、下の手順で `migrations/0003_stocktake.sql` を 1 回だけ流す。**順番は「展開 → 控え → SQL → `up -d --build`」**（9-1 の 3 の前に行う）。
-- （2026-12-04）0004_stocktake_advice.sql（AI の答えと使用量）も同じ。0003 のあとに、同じ手順で 1 回だけ流す。
+- （2026-12-05）0005_product_icon.sql（商品の絵の欄）も `build.ps1` の一覧に足してある。0003 までで作ったサーバー・開発用のデータベースでは、同じ手順で `migrations/0005_product_icon.sql` を 1 回だけ流す（0004 は AI の作業のブランチの番号で、まだない）。
+- （2026-12-07）0006_feedback3.sql（記録の種類「破損」・記録の売値と仕入れ価格の列）も `build.ps1` の一覧に足してある。0005 までで作ったサーバー・開発用のデータベースでは、同じ手順で `migrations/0006_feedback3.sql` を 1 回だけ流す。流すと、今までの出荷の記録に商品の今の値段が入る。**API を新しくする前に流す**（流さずに新しい API を動かすと、入出荷・売上が 500 のエラーになる）。**流す前に `docker compose -f compose.prod.yaml stop api` で古い API を止める**（流してから `up -d --build` までの間に古い API で出荷を記録すると、その記録の値段が空のまま残り、その月の売上から外れるため）。止めている間は画面が使えないので、お店が使っていない時間に行う。
+- （2026-12-13）0007_purchase_order.sql（商品の「いつもの発注数」「たのんだ数」の列）も `build.ps1` の一覧に足してある。0006 までで作ったサーバー・開発用のデータベースでは、同じ手順で `migrations/0007_purchase_order.sql` を 1 回だけ流す。**API を新しくする前に流す**（流さずに新しい API を動かすと、商品の一覧が 500 のエラーになる）。列を足すだけなので、古い API を止めなくてよい。
+- （2026-12-04・12/16 直し）0004_stocktake_advice.sql（AI の答えと使用量）も `build.ps1` の一覧に足してある。0004 の番号は 0005〜0007 より先に取ってあったが、AI の機能は 12/16 に main に入った。**今の本番（12/12 に 0001〜0003・0005・0006 で作った）では、0004 を同じ手順で 1 回だけ流す**。表を 2 つ足すだけで 0005〜0007 とつながりがないので、0007 のあとに流してよい。
 - （2026-12-04）AI の機能を使うには、サーバーの `.env.prod` に `ANTHROPIC_API_KEY` を書く（Anthropic のコンソールで作ったキー。チャット・資料・Git には書かない）。あわせて Anthropic のコンソールで月の支出上限を設定する（Issue #4）。上限などの名前は `deploy/.env.prod.example` を見る。`AI_FAKE` は本番では効かない
 - 開発用のデータベース（`compose.yaml` の箱がもうある PC）も、同じく 0003 を手で 1 回流す。
 - まず `build.ps1` の中の `foreach ($m in ...)` の一覧に、新しい SQL のファイル名を足してから、手順 9-1 で送る（足さないと tar.gz に入らない）。
@@ -431,6 +490,23 @@ docker compose -f compose.prod.yaml exec -T db psql -U sorosoro -d sorosoro -v O
 - 0003 からの SQL は、中で `BEGIN;` ～ `COMMIT;` の 1 つのまとまりにしてある。`ON_ERROR_STOP=1` と合わせて、途中でエラーになったら止まり、何も変わらない（半分だけ入らない）。エラーが出たら、そのまま次へ進まず、原因を調べる。
 - 確かめ方：エラーが出ない。`docker compose -f compose.prod.yaml exec db psql -U sorosoro -d sorosoro -c "\dt"` で、表が思ったとおりになっている。
 
+### 9-2b　アプリのクライアントを作り直すとき（クライアント ID を変える）
+
+クライアント ID をチャットなどに出してしまったときに行う（2026-12-12 に実施）。クライアント ID は画面のファイルにも入る値で、それだけでログインはできないが、気になるなら作り直す。**新しいものが動くのを確かめてから、古いものを消す**（先に消すと、ログインできない時間ができる）。ユーザープールとユーザーは、そのまま使う。
+
+1. 手順 1-3 の要領で、新しいクライアントを作る（名前の例：`shinamono-web-3`）。**クライアントシークレットがないこと**と、にせのコードの確かめ（`invalid_grant`）まで行う。
+2. `deploy/.env.build` の `VITE_COGNITO_CLIENT_ID` を新しい値にして、手順 4 のビルド → 手順 5-1 で送って展開する。
+3. サーバーの `.env.prod` の `COGNITO_CLIENT_ID` だけを書き換えて、動かし直す（パスワードの行は変えない）。
+
+```bash
+cd ~/shinamono && read -rp "New Client ID: " C; C=$(grep -oE '[a-z0-9]{20,32}' <<<"$C" | head -1); if [ -n "$C" ]; then sed -i "s/^COGNITO_CLIENT_ID=.*/COGNITO_CLIENT_ID=$C/" .env.prod && echo "UPDATED (${#C} chars)"; else echo "NG"; fi; unset C; docker compose -f compose.prod.yaml up -d --build && docker compose -f compose.prod.yaml ps
+```
+
+4. タブを全部閉じて、新しいタブでログインし、商品一覧が出るかを見る。
+5. 古いクライアントを Cognito で消す（消すと戻せない）。
+- 費用：無料。
+- 確かめ方：古いクライアント ID でログインページを開こうとするとエラーになり、新しいものでは開ける。
+
 ### 9-3　止め方・費用を止める方法
 
 - **一時的に止める（データは残す）**：`cd ~/shinamono && docker compose -f compose.prod.yaml stop`。ただし、**Lightsail のサーバーの月額は止まらない**（インスタンスが残るかぎり、止めていても月 7 ドルがかかる）。
@@ -440,6 +516,105 @@ docker compose -f compose.prod.yaml exec -T db psql -U sorosoro -d sorosoro -v O
   3. Vercel の DNS の A レコード（`shinamono`）を消す。
   4. 必要なら、Cognito のユーザープールも消す（ほかの自作アプリが使っているなら、消さない）。無料の範囲なら、残しても費用はかからないが、料金ページで確かめる。
 - 確かめ方：翌月の請求（AWS コンソールの「請求」）で、Lightsail の項目が増えていない。
+- メール通知を止めるときは、手順 10-4 の cron の 1 行を消す（行の頭に `#` を付ける）。SES の SMTP の名前（IAM ユーザー）も、使わなくなったら消す。
+
+---
+
+## 手順 10　毎朝のメール通知（2026-12-13）
+
+毎朝 7 時（日本時間）に、まだ発注していない残り少ない商品を、仕入れ先ごとにまとめたメールを 1 通送る。載せる商品が 0 件の日は送らない。設計書は `docs/superpowers/specs/2026-12-13-low-stock-mail-design.md`。
+
+- **始める前に、この機能が入った版をサーバーに載せておく。** 手順 4 で tar.gz を作り、手順 9-1 で展開して `up -d --build` までする（`notify.sh` が入り、api が `notify` を知っている版になる）。この版には発注書の DB の変更（`0007_purchase_order.sql`）も入っているので、**9-2 のとおり、`up -d --build` の前に 0007 を流す**。メールの最後のリンク（発注書の画面）も、この版で使えるようになる。
+- **送るのは Amazon SES（AWS のメール送信のサービス）**。最初の「確認済みのアドレスにだけ送れる」状態（サンドボックス）のまま使う。制限を外す申請はしない（送り先は自分のアドレスだけなので要らない）。
+- **10-1〜10-3 の AWS とサーバーの作業は、まことさんが行う。** 確かめたアドレス・SMTP の名前とパスワードは、チャット・この手順書・リポジトリに書かない。`.env.prod` にだけ書く。
+- 費用：SES は 1,000 通で約 0.1 ドル（毎朝 1 通なら、ほぼ 0 円）。**始める前に SES の料金ページで今の金額を確かめる。**
+
+### 10-1　SES で送り先と送り元のアドレスを確かめる
+
+1. AWS コンソールで **Amazon SES** を開く。右上のリージョンを **アジアパシフィック（東京）** にする。
+2. 左の「設定」→「**ID（Identities）**」→「**ID の作成**」。
+3. 種類は「**メールアドレス**」。送り先のアドレス（`<送り先のアドレス>`）を入れて作成する。
+4. そのアドレスに届く確認のメールを開き、リンクを押す。一覧で「検証済み（Verified）」になれば成功。
+5. 送り元を別のアドレスにするなら、3〜4 をもう 1 回する（送り先と同じアドレスを送り元にしてもよい）。
+
+- サンドボックスでは、検証済みのアドレスにだけ送れる。1 日に送れるのは 200 通まで（毎朝 1 通なので足りる）。
+
+### 10-2　SMTP の送信用の名前とパスワードを作る
+
+1. SES の左の「**SMTP 設定**」を開く。サーバーの名前が `email-smtp.ap-northeast-1.amazonaws.com`、ポートに `587` があるのを確かめる。
+2. 「**SMTP 認証情報の作成**」を押す。IAM ユーザーの名前は出てきたままでよい（メールを送る権限だけの利用者が作られる）。
+3. 作成すると「**SMTP ユーザー名**」と「**SMTP パスワード**」が出る。**パスワードはこの画面でしか見られない。** 次の 10-3 で、サーバーの `.env.prod` に直接書く（PC のメモ・チャットには書かない）。
+
+- なくしたときは、もう 1 回作り直し、古い IAM ユーザーは消す。
+
+### 10-3　`.env.prod` に足して、api を作り直す
+
+ブラウザの SSH で：
+
+```bash
+cd ~/shinamono
+nano .env.prod
+```
+
+最後に次を足す（`.env.prod.example` と同じ名前。`<…>` を本物の値にする）。
+
+```
+NOTIFY_SHOP_ID=<知らせるお店の番号（手順 6 で登録したお店の id）>
+NOTIFY_TO=<送り先のアドレス>
+NOTIFY_FROM=<送り元のアドレス（10-1 で検証済みのもの）>
+NOTIFY_APP_URL=https://shinamono.mise-register.com
+SMTP_HOST=email-smtp.ap-northeast-1.amazonaws.com
+SMTP_PORT=587
+SMTP_USER=<SMTP ユーザー名>
+SMTP_PASS=<SMTP パスワード>
+```
+
+保存したら、api を作り直して新しい設定を読ませる。
+
+```bash
+docker compose -f compose.prod.yaml up -d
+```
+
+- お店の番号は、`docker compose -f compose.prod.yaml exec -T db psql -U sorosoro -d sorosoro -c "SELECT id, name FROM shops;"` で見られる。
+
+### 10-4　試して、cron に登録する
+
+まず、送らずに中身だけを見る。
+
+```bash
+bash ~/shinamono/notify.sh --dry-run
+```
+
+- 「件名：【しなものノート】…」と本文が出る。残り少ない商品が無いときは「送る商品はありません（入荷待ち N 件）」と出る（このときは送らない）。
+
+次に、本当に 1 通送る。
+
+```bash
+bash ~/shinamono/notify.sh
+```
+
+- 「送りました：N 件」と出て、送り先にメールが届けば成功。迷惑メールのフォルダーも見る。
+- 「メール通知の設定が足りません：…」と出たら、そこに書かれた名前を `.env.prod` に足して、10-3 の `up -d` をし直す。
+- 「SMTP のログインに失敗しました」と出たら、SMTP_USER・SMTP_PASS を確かめる（10-2 で作り直してもよい）。
+- 「554 … not verified」と出たら、送り先か送り元のアドレスが SES で検証済みになっていない。10-1 の一覧で「検証済み」かを確かめる。
+
+最後に、cron に登録する。
+
+```bash
+crontab -e
+```
+
+最後に 1 行足す（サーバーの時計は UTC なので、UTC の 22 時 ＝ 日本の翌朝 7 時）。
+
+```
+# UTC 22:00 = 日本時間 07:00
+0 22 * * * bash /home/<ユーザー名>/shinamono/notify.sh >> /home/<ユーザー名>/backups/notify.log 2>&1
+```
+
+- `bash` を付けて呼ぶ（7-1 と同じ理由）。
+- 確かめ方：翌朝、メールが届く（0 件の日は届かない）。`~/backups/notify.log` に「送りました」か「送る商品はありません」が書かれている。
+- **週に 1 回、バックアップの確認（7-1）と一緒に `tail ~/backups/notify.log` を見る。** 「メール通知に失敗しました」が無いかを確かめる（cron は失敗しても知らせてこない）。
+- notify.log には件数だけが書かれ、送り先のアドレスやパスワードは書かれない（SES のエラーの返事にアドレスが入っていても、「<アドレス>」に伏せて書く）。
 
 ---
 
@@ -449,6 +624,11 @@ docker compose -f compose.prod.yaml exec -T db psql -U sorosoro -d sorosoro -v O
 |---|---|
 | https が開かない・証明書のエラー | 手順 3 の `Resolve-DnsName` が固定 IP を返すか。ファイアウォールの 80・443。`docker compose -f compose.prod.yaml logs caddy` |
 | ログイン画面から戻ってこない | 手順 1-3 のコールバック URL が、一文字も違わず登録されているか |
+| Cognito では通るのに、アプリに戻って「ログインできませんでした」 | ①ログインを始めたタブと戻ったタブが違う（PKCE の合言葉はタブごと）→ タブを全部閉じ、1 つのタブでやり直す。②クライアントシークレットが付いている → 手順 1-3 のにせのコードの確かめで `invalid_client_secret` が出たら、クライアントを作り直す（9-2b） |
+| ログインページが「使用不可」・開かない | 手順 1-3 の、マネージドログインのスタイルの割り当て |
+| パスワードを忘れた | 手順 1-4 の CloudShell の方法（コンソールの「パスワードをリセット」は使えない） |
+| `compose.prod.yaml ... no such file or directory` | `cd ~/shinamono` をしていない |
+| `curl: (3) bad range`（受け取りのとき） | 貼り付けのしるし `^[[200~` が URL に混ざった。手順 5-1 の命令を使う |
 | ログインできたのに「お店が登録されていません」 | 手順 6 の `shop_users` の `user_sub` が、Cognito のユーザーの sub と同じか |
 | 画面は出るが商品が出ない（ログインの期限切れの表示） | 手順 5-2 の `COGNITO_USER_POOL_ID`・`COGNITO_CLIENT_ID` が、手順 4 のビルドのクライアント ID と同じか。api のログ |
 | api が起動しない | `docker compose -f compose.prod.yaml logs api`。`.env.prod` の 5 行がそろっているか |

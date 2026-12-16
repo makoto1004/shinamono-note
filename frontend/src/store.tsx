@@ -5,6 +5,9 @@
 import { createContext, useCallback, useContext, useState, type ReactNode } from 'react';
 import { api, download, type ApiStocktake, type ApiError, type ApiResult, type ApiMovement, type ApiProduct } from './api/client';
 import { authConfigFromEnv, buildLogoutUrl, clearToken, startLogin } from './auth/auth.ts';
+import { iconForInput } from './productIcons';
+import { isLow } from './stockLevel';
+import { checkProductLimits, parseCount } from './productLimits';
 
 // ログインの設定。import.meta.env はここだけで読み、auth.ts には引数で渡す
 export const authConfig = authConfigFromEnv(import.meta.env, globalThis.location.origin);
@@ -19,14 +22,25 @@ export type Product = {
   costPrice: number | null;
   // 売値（税込）。2026-11-28 追加
   salePrice: number | null;
+  // 商品の絵（2026-12-05 追加）。null は絵なし。値の一覧は productIcons.ts
+  icon: string | null;
   active: boolean;
   // 発注済みの印（R9）。'2026-11-18' の形（この端末の日付）。印がなければ null
   orderedAt: string | null;
   // 発注を取り消した日（R9。2026-11-28 追加）。'2026-11-28' の形
   orderCanceledAt: string | null;
+  // いつもの発注数（発注書の数の欄に最初から入る）・たのんだ数（入荷待ちに出す）。2026-12-13 追加
+  usualOrderQty: number | null;
+  orderedQty: number | null;
 };
 
-export type MovementKind = 'initial' | 'in' | 'out' | 'count';
+export type MovementKind = 'initial' | 'in' | 'out' | 'damage' | 'count';
+// 入出荷の画面で選べる種類：入荷・出荷（販売）・破損（2026-12-07 に破損を追加）
+export type MoveKind = 'in' | 'out' | 'damage';
+// 在庫が減る種類か（出荷・破損）
+export function isOutgoing(kind: MoveKind): boolean {
+  return kind === 'out' || kind === 'damage';
+}
 
 export type Movement = {
   id: number;
@@ -37,6 +51,10 @@ export type Movement = {
   note: string;
   // '2026-11-12T17:10' の形（この端末の日時）
   createdAt: string;
+  // 起きた時刻（'2026-11-12T17:10'）。履歴はこの順に並べる（API と同じ。2026-12-07）
+  occurredAt: string;
+  // 実際に入出荷した日（'2026-12-07'）。なければ null（古い記録）
+  businessDate: string | null;
   // 取り消しの記録なら、取り消したもとの記録の id（R7。履歴に「訂正の取り消し」）
   correctsId: number | null;
   // 訂正後の記録なら、もとの記録の id（2026-11-28。履歴に「訂正後」）
@@ -68,13 +86,17 @@ export type ProductInput = {
   supplier: string;
   costPrice: string;
   salePrice: string;
+  // 商品の絵。'' は絵なし
+  icon: string;
+  // いつもの発注数。'' は未登録（2026-12-13）
+  usualOrderQty: string;
 };
 
 // form は、項目に結びつかないエラー（サーバーにつながらないなど）
-export type FieldErrors = Partial<Record<keyof ProductInput | 'quantity' | 'productId' | 'kind' | 'form', string>>;
+export type FieldErrors = Partial<Record<keyof ProductInput | 'quantity' | 'productId' | 'kind' | 'note' | 'businessDate' | 'form', string>>;
 
 // 訂正（S8）の入力
-export type CorrectInput = { cancelOnly: boolean; productId: number; kind: 'in' | 'out'; quantityText: string; note: string };
+export type CorrectInput = { cancelOnly: boolean; productId: number; kind: MoveKind; quantityText: string; note: string };
 type CorrectResult = { ok: true } | { ok: false; errors: FieldErrors };
 
 type Result = { ok: true; id: number } | { ok: false; errors: FieldErrors };
@@ -89,16 +111,15 @@ export type BulkLine = { product: Product; quantity: number; after: number };
 export type BulkCheck =
   | { ok: true; lines: BulkLine[] }
   | { ok: false; rowErrors: Record<number, string>; message?: string };
+// conflictIds は、ほかの人がもう発注済みにしたなどで発注済みにできなかった商品の番号
+export type OrderResult = { ok: true; count: number } | { ok: false; message: string; conflictIds?: number[] };
 type BulkResult = { ok: true; count: number } | { ok: false; rowErrors: Record<number, string>; message?: string };
 
 // 履歴は新しいものから 100 件を読む（API の 1 回の上限）
 export const MOVEMENT_LIMIT = 100;
 
-// 数の入力を読む。全角の数字・カンマも受け付ける（業務ルール 3 章）。整数でなければ null
-export function parseCount(text: string): number | null {
-  const s = text.normalize('NFKC').replace(/,/g, '').trim();
-  return /^\d+$/.test(s) ? Number(s) : null;
-}
+// 数の読み取りと入力の上限（productLimits.ts）
+export { LIMITS, parseCount } from './productLimits';
 
 const pad = (n: number) => String(n).padStart(2, '0');
 
@@ -118,9 +139,12 @@ function toProduct(p: ApiProduct): Product {
     supplier: p.supplier ?? '',
     costPrice: p.cost_price,
     salePrice: p.sale_price,
+    icon: p.icon,
     active: p.status === 'active',
     orderedAt: p.ordered_at ? localDateTime(p.ordered_at).slice(0, 10) : null,
     orderCanceledAt: p.order_canceled_at ? localDateTime(p.order_canceled_at).slice(0, 10) : null,
+    usualOrderQty: p.usual_order_qty,
+    orderedQty: p.ordered_qty,
   };
 }
 
@@ -133,6 +157,8 @@ function toMovement(m: ApiMovement): Movement {
     stockAfter: m.stock_after,
     note: m.note ?? '',
     createdAt: localDateTime(m.created_at),
+    occurredAt: localDateTime(m.occurred_at),
+    businessDate: m.business_date ?? null,
     correctsId: m.corrects_id,
     replacesId: m.replaces_id,
     isCorrected: m.is_corrected,
@@ -151,9 +177,12 @@ const FIELD_NAME: Record<string, keyof FieldErrors> = {
   supplier: 'supplier',
   cost_price: 'costPrice',
   sale_price: 'salePrice',
+  icon: 'icon',
   quantity: 'quantity',
   product_id: 'productId',
   kind: 'kind',
+  note: 'note',
+  business_date: 'businessDate',
 };
 
 function toFieldErrors(error: ApiError): FieldErrors {
@@ -178,7 +207,10 @@ function validateProduct(input: ProductInput, products: Product[], selfId: numbe
   if (parseCount(input.reorderPoint) === null) errors.reorderPoint = '発注点は 0 以上の整数で入れてください';
   if (input.costPrice.trim() && parseCount(input.costPrice) === null) errors.costPrice = '仕入れ価格は 0 以上の整数（円）で入れてください';
   if (input.salePrice.trim() && parseCount(input.salePrice) === null) errors.salePrice = '売値は 0 以上の整数（円）で入れてください';
-  return errors;
+  const usualQty = parseCount(input.usualOrderQty);
+  if (input.usualOrderQty.trim() && (usualQty === null || usualQty < 1)) errors.usualOrderQty = 'いつもの発注数は 1 以上の整数で入れてください';
+  // 上限（DB・API と同じ）。ほかのエラーがある欄はそちらを先に出す
+  return { ...checkProductLimits(input, checkStock), ...errors };
 }
 
 // 商品の入力 → API に送る形（空の仕入れ先・仕入れ価格・売値は null）
@@ -190,6 +222,8 @@ function productBody(input: ProductInput) {
     supplier: input.supplier.trim() || null,
     cost_price: input.costPrice.trim() ? parseCount(input.costPrice) : null,
     sale_price: input.salePrice.trim() ? parseCount(input.salePrice) : null,
+    icon: input.icon || null,
+    usual_order_qty: input.usualOrderQty.trim() ? parseCount(input.usualOrderQty) : null,
   };
 }
 
@@ -222,12 +256,18 @@ type StoreValue = {
   discontinueProduct: (id: number) => Promise<string | null>;
   resumeProduct: (id: number) => Promise<string | null>;
   setOrdered: (id: number, on: boolean) => Promise<string | null>;
-  recordMovement: (productId: number, kind: 'in' | 'out', quantityText: string, note: string) => Promise<MoveResult>;
+  // 発注書から、選んだ商品をまとめて発注済みにする（たのんだ数も残す。2026-12-13）。終わったら読み直す
+  orderProducts: (items: { id: number; qty: number }[]) => Promise<OrderResult>;
+  // お店の名前（発注書の署名に使う）。読めなければ null
+  shopName: string | null;
+  // date は実際に入出荷した日（'2026-12-07'。2026-12-07 追加）
+  recordMovement: (productId: number, kind: MoveKind, quantityText: string, note: string, date: string) => Promise<MoveResult>;
   // 記録の訂正（S8・R7）。取り消し＋訂正後を API が 1 つのトランザクションで足す
   correctMovement: (originalId: number, input: CorrectInput) => Promise<CorrectResult>;
-  validateBulkOut: (rows: BulkRow[]) => BulkCheck;
+  // まとめて入出荷（S7。2026-12-07 に入荷・破損も）。1 回は 1 つの種類
+  validateBulk: (kind: MoveKind, rows: BulkRow[]) => BulkCheck;
   // date は営業日（'2026-11-28'）。売上・粗利の月をこの日で決める（2026-11-29）
-  recordBulkOut: (rows: BulkRow[], note: string, date: string) => Promise<BulkResult>;
+  recordBulk: (kind: MoveKind, rows: BulkRow[], note: string, date: string) => Promise<BulkResult>;
   // 棚卸しを確定する（S10。2026-12-03）。終わったら読み直す
   recordStocktake: (input: StocktakeInput) => Promise<StocktakeResult>;
   // 棚卸しのズレの原因を AI に聞く（2026-12-04）。失敗したら理由の文を返す（成功は null）
@@ -252,6 +292,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   const [loadError, setLoadError] = useState('');
   const [loggedIn, setLoggedIn] = useState(false);
   const [sessionExpired, setSessionExpired] = useState(false);
+  const [shopName, setShopName] = useState<string | null>(null);
 
   const reload = useCallback(async () => {
     const [p, m] = await Promise.all([
@@ -270,6 +311,9 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     // 読み込み直すと、読み足した古い記録はいったん外れて、新しい MOVEMENT_LIMIT 件からになる
     setMovements(m.data.items.map(toMovement));
     setNextBeforeId(m.data.next_before_id ?? null);
+    // お店の名前は発注書の署名だけに使う。読めなくてもほかの画面は使えるので、エラーにしない
+    const s = await api<{ name: string }>('GET', '/api/shop');
+    setShopName(s.ok ? s.data.name : null);
   }, []);
 
   // 書き込みが 401（ログインの期限切れ）だったら、Layout のお知らせに［ログインし直す］を出す。
@@ -339,6 +383,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       setLoadError('');
       setProducts([]);
       setMovements([]);
+      setShopName(null);
       setNextBeforeId(null);
       // cognito なら Cognito のセッションも終わらせる（戻り先は /）。dev は呼んだ側（Layout）が / へ移す
       if (authConfig.mode === 'cognito') globalThis.location.assign(buildLogoutUrl(authConfig));
@@ -382,12 +427,22 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       await reload();
       return r.ok ? null : r.error.message;
     },
-    async recordMovement(productId, kind, quantityText, note) {
+    shopName,
+    async orderProducts(items) {
+      const r = await api<{ items: ApiProduct[] }>('POST', '/api/products/order', { items });
+      noteUnauthorized(r);
+      await reload();
+      if (r.ok) return { ok: true, count: r.data.items.length };
+      // 409 ORDER_CONFLICT は、発注済みにできなかった商品の番号が fields のキーに入る
+      const ids = r.error.code === 'ORDER_CONFLICT' ? Object.keys(r.error.fields ?? {}).map(Number) : undefined;
+      return { ok: false, message: r.error.message, conflictIds: ids };
+    },
+    async recordMovement(productId, kind, quantityText, note, date) {
       const product = products.find((p) => p.id === productId && p.active);
       if (!product) return { ok: false, errors: { productId: '商品を選んでください' } };
       const quantity = parseCount(quantityText);
       if (quantity === null || quantity < 1) return { ok: false, errors: { quantity: '数は 1 以上の整数で入れてください（R6）' } };
-      if (kind === 'out' && quantity > product.stock) {
+      if (isOutgoing(kind) && quantity > product.stock) {
         return { ok: false, errors: { quantity: `在庫が足りません。今の在庫は ${product.stock} 個です（R1）` } };
       }
       const r = await api<{ movement: ApiMovement; product: ApiProduct }>('POST', '/api/stock-movements', {
@@ -395,6 +450,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
         kind,
         quantity,
         note: note.trim() || null,
+        business_date: date || null,
       });
       noteUnauthorized(r);
       if (!r.ok) {
@@ -428,14 +484,15 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       }
       return { ok: true };
     },
-    validateBulkOut(rows) {
-      return checkBulk(rows, products);
+    validateBulk(kind, rows) {
+      return checkBulk(kind, rows, products);
     },
     // 全部か、1つも記録しない（S7）。最後の判定は API が 1 つのトランザクションで行う
-    async recordBulkOut(rows, note, date) {
-      const c = checkBulk(rows, products);
+    async recordBulk(kind, rows, note, date) {
+      const c = checkBulk(kind, rows, products);
       if (!c.ok) return c;
       const r = await api<{ count: number }>('POST', '/api/stock-movements/bulk', {
+        kind,
         note: note.trim() || null,
         business_date: date || null,
         lines: c.lines.map((l) => ({ product_id: l.product.id, quantity: l.quantity })),
@@ -492,8 +549,8 @@ export function useStore(): StoreValue {
   return v;
 }
 
-// まとめて出荷の入力チェック。rows は「出荷するリスト」に追加した商品（2026-11-28 から）
-function checkBulk(rows: BulkRow[], products: Product[]): BulkCheck {
+// まとめて入出荷の入力チェック。rows はリストに追加した商品（2026-11-28 から。種類は 2026-12-07 から）
+function checkBulk(kind: MoveKind, rows: BulkRow[], products: Product[]): BulkCheck {
   const rowErrors: Record<number, string> = {};
   const lines: BulkLine[] = [];
   for (const row of rows) {
@@ -507,7 +564,7 @@ function checkBulk(rows: BulkRow[], products: Product[]): BulkCheck {
       rowErrors[row.productId] = '数は 1 以上の整数で入れてください（R6）';
       continue;
     }
-    const after = product.stock - quantity;
+    const after = isOutgoing(kind) ? product.stock - quantity : product.stock + quantity;
     if (after < 0) {
       rowErrors[row.productId] = `在庫が足りません。今の在庫は ${product.stock} 個です（R1）`;
       continue;
@@ -515,7 +572,7 @@ function checkBulk(rows: BulkRow[], products: Product[]): BulkCheck {
     lines.push({ product, quantity, after });
   }
   if (Object.keys(rowErrors).length) return { ok: false, rowErrors };
-  if (!lines.length) return { ok: false, rowErrors, message: '出荷する商品を追加してください' };
+  if (!lines.length) return { ok: false, rowErrors, message: '記録する商品を追加してください' };
   return { ok: true, lines };
 }
 
@@ -526,10 +583,8 @@ export function orderState(p: Product): OrderState {
   return isLow(p) ? 'unordered' : 'none';
 }
 
-// 在庫が発注点以下なら「残り少ない」（R4）
-export function isLow(p: Product): boolean {
-  return p.stock <= p.reorderPoint;
-}
+// 残り少ない・在庫なし（stockLevel.ts）
+export { isLow, isOutOfStock } from './stockLevel';
 
 export function stockValue(p: Product): number | null {
   return p.costPrice === null ? null : p.costPrice * p.stock;
@@ -548,6 +603,8 @@ export function productToInput(p: Product): ProductInput {
     supplier: p.supplier,
     costPrice: p.costPrice === null ? '' : String(p.costPrice),
     salePrice: p.salePrice === null ? '' : String(p.salePrice),
+    icon: iconForInput(p.icon),
+    usualOrderQty: p.usualOrderQty === null ? '' : String(p.usualOrderQty),
   };
 }
 
@@ -555,5 +612,13 @@ export const KIND_LABEL: Record<MovementKind, string> = {
   initial: '登録',
   in: '入荷',
   out: '出荷',
+  damage: '破損',
   count: '棚卸し',
+};
+
+// 入出荷の画面で選ぶときの呼び名（出荷は「販売」と分かるように）
+export const MOVE_KIND_LABEL: Record<MoveKind, string> = {
+  in: '入荷',
+  out: '出荷（販売）',
+  damage: '破損',
 };
