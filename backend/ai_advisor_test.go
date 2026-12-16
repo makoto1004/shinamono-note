@@ -41,6 +41,15 @@ func TestBuildAdvicePrompt_データの枠(t *testing.T) {
 	}
 }
 
+// 2026-12-16 本物の試しで、まとめの文が「商品1」と番号で書かれた。商品名で書くよう指示する
+func TestAdviceSystemPrompt_まとめは商品名で(t *testing.T) {
+	for _, want := range []string{"summary", "商品名で呼び", "番号（product_id）や商品コードでは呼びません", "100 文字以内"} {
+		if !strings.Contains(adviceSystemPrompt, want) {
+			t.Errorf("system に %q がない", want)
+		}
+	}
+}
+
 func TestSanitizeAdvice(t *testing.T) {
 	long := strings.Repeat("あ", 201)
 	out := adviceOut{
