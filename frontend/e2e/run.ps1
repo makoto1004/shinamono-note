@@ -4,6 +4,8 @@
 #    （Docker と、動いている PostgreSQL のサービス・開発用の DB は使わない。パスワードも使わない）
 # 2. Go の API を 127.0.0.1:8091 で、Vite を 127.0.0.1:5181 で起動する（ふだんの 8080・5180 と重ならない）
 # 3. e2e/check.mjs を動かし、終わったら全部止めて、一時的な DB を消す
+# 別のスクリプトを動かすときは、名前を渡す（例：pwsh frontend/e2e/run.ps1 screens.mjs ＝ 資料用の画面の写真。2026-12-05）
+param([string]$Script = 'check.mjs')
 $ErrorActionPreference = 'Stop'
 $root = Split-Path (Split-Path $PSScriptRoot -Parent) -Parent
 $pgPort = 55433
@@ -46,6 +48,7 @@ try {
     Invoke-Psql $db @('-f', "$root/database/migrations/0001_init.sql")
     Invoke-Psql $db @('-f', "$root/database/migrations/0002_feedback.sql")
     Invoke-Psql $db @('-f', "$root/database/migrations/0003_stocktake.sql")
+    Invoke-Psql $db @('-f', "$root/database/migrations/0004_stocktake_advice.sql")
     Invoke-Psql $db @('-f', "$root/database/migrations/0005_product_icon.sql")
     Invoke-Psql $db @('-f', "$root/database/migrations/0006_feedback3.sql")
     Invoke-Psql $db @('-f', "$root/database/migrations/0007_purchase_order.sql")
@@ -63,6 +66,8 @@ try {
     $psi.Environment['AUTH_MODE'] = 'dev'
     $psi.Environment['DEV_SHOP_ID'] = '1'
     $psi.Environment['DEV_USER_SUB'] = '00000000-0000-4000-8000-000000000001'
+    # AI はにせもの（本物の Claude は呼ばない・お金がかからない。2026-12-04）
+    $psi.Environment['AI_FAKE'] = '1'
     $api = [Diagnostics.Process]::Start($psi)
 
     # Vite は node から直接起動する（Start-Process では npx を起動できないため）
@@ -84,7 +89,7 @@ try {
     }
 
     $env:E2E_BASE = 'http://127.0.0.1:5181'
-    node "$root/frontend/e2e/check.mjs"
+    node "$root/frontend/e2e/$Script"
     $code = $LASTEXITCODE
 } finally {
     if ($vite) { & taskkill /PID $vite.Id /T /F 2>&1 | Out-Null }

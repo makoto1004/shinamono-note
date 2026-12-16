@@ -218,7 +218,7 @@ pwsh deploy/build.ps1
 
 - 費用：無料。
 - 確かめ方：最後に「できました：shinamono-<日時>.tar.gz（○ MB）」と出て、`deploy/out/` にファイルができる。値が足りないと、ビルドが理由を出して止まる。
-- tar.gz の中身（直下）：`api`（API の実行ファイル）・`web/`（画面）・`compose.prod.yaml`・`Caddyfile`・`backend.Dockerfile`・`migrations/`（0001〜0003 の SQL）・`backup.sh`・`.dockerignore`。**`.env.prod` は入っていない**（サーバーの中だけに置く）。
+- tar.gz の中身（直下）：`api`（API の実行ファイル）・`web/`（画面）・`compose.prod.yaml`・`Caddyfile`・`backend.Dockerfile`・`migrations/`（0001〜0004 の SQL）・`backup.sh`・`.dockerignore`。**`.env.prod` は入っていない**（サーバーの中だけに置く）。
 
 ---
 
@@ -283,7 +283,7 @@ cd ~/shinamono
 docker compose -f compose.prod.yaml up -d --build
 ```
 
-- 初回は、データベースの箱を作って、`migrations/` の SQL（0001〜0003）が自動で流れる。API の箱は、送った `api` を入れるだけなので速い。
+- 初回は、データベースの箱を作って、`migrations/` の SQL（0001〜0004）が自動で流れる。API の箱は、送った `api` を入れるだけなので速い。
 - **注意：SQL が自動で流れるのは、データベースが最初に作られるときだけ。** 将来 0003 以降の SQL を足したときは、自動では流れない。手で流す（手順 9-2）。
 - 費用：無料（サーバーの月額に含まれる）。
 - 確かめ方：
@@ -475,6 +475,8 @@ docker compose -f compose.prod.yaml restart caddy
 - （2026-12-05）0005_product_icon.sql（商品の絵の欄）も `build.ps1` の一覧に足してある。0003 までで作ったサーバー・開発用のデータベースでは、同じ手順で `migrations/0005_product_icon.sql` を 1 回だけ流す（0004 は AI の作業のブランチの番号で、まだない）。
 - （2026-12-07）0006_feedback3.sql（記録の種類「破損」・記録の売値と仕入れ価格の列）も `build.ps1` の一覧に足してある。0005 までで作ったサーバー・開発用のデータベースでは、同じ手順で `migrations/0006_feedback3.sql` を 1 回だけ流す。流すと、今までの出荷の記録に商品の今の値段が入る。**API を新しくする前に流す**（流さずに新しい API を動かすと、入出荷・売上が 500 のエラーになる）。**流す前に `docker compose -f compose.prod.yaml stop api` で古い API を止める**（流してから `up -d --build` までの間に古い API で出荷を記録すると、その記録の値段が空のまま残り、その月の売上から外れるため）。止めている間は画面が使えないので、お店が使っていない時間に行う。
 - （2026-12-13）0007_purchase_order.sql（商品の「いつもの発注数」「たのんだ数」の列）も `build.ps1` の一覧に足してある。0006 までで作ったサーバー・開発用のデータベースでは、同じ手順で `migrations/0007_purchase_order.sql` を 1 回だけ流す。**API を新しくする前に流す**（流さずに新しい API を動かすと、商品の一覧が 500 のエラーになる）。列を足すだけなので、古い API を止めなくてよい。
+- （2026-12-04・12/16 直し）0004_stocktake_advice.sql（AI の答えと使用量）も `build.ps1` の一覧に足してある。0004 の番号は 0005〜0007 より先に取ってあったが、AI の機能は 12/16 に main に入った。**今の本番（12/12 に 0001〜0003・0005・0006 で作った）では、0004 を同じ手順で 1 回だけ流す**。表を 2 つ足すだけで 0005〜0007 とつながりがないので、0007 のあとに流してよい。
+- （2026-12-04）AI の機能を使うには、サーバーの `.env.prod` に `ANTHROPIC_API_KEY` を書く（Anthropic のコンソールで作ったキー。チャット・資料・Git には書かない）。あわせて Anthropic のコンソールで月の支出上限を設定する（Issue #4）。上限などの名前は `deploy/.env.prod.example` を見る。`AI_FAKE` は本番では効かない
 - 開発用のデータベース（`compose.yaml` の箱がもうある PC）も、同じく 0003 を手で 1 回流す。
 - まず `build.ps1` の中の `foreach ($m in ...)` の一覧に、新しい SQL のファイル名を足してから、手順 9-1 で送る（足さないと tar.gz に入らない）。
 - 送って展開したあと、サーバーで 1 回だけ流す。**流す前に、手順 7-1 の `bash ~/shinamono/backup.sh` で控えを取る。**

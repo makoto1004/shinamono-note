@@ -53,6 +53,10 @@ type stocktakeJSON struct {
 	Note             *string             `json:"note"`
 	CreatedAt        time.Time           `json:"created_at"`
 	Lines            []stocktakeLineJSON `json:"lines,omitempty"`
+	// 詳細だけ：AI の答え（2026-12-04）
+	Advices         []adviceJSON         `json:"advices,omitempty"`
+	PreviousAdvices []previousAdviceJSON `json:"previous_advices,omitempty"`
+	AdviceRemaining *adviceRemainingJSON `json:"advice_remaining,omitempty"`
 }
 
 func (in *stocktakeCreate) validate() map[string]string {
@@ -330,6 +334,12 @@ func (h *movementHandler) getStocktake(w http.ResponseWriter, r *http.Request) {
 		writeInternal(w, r, err)
 		return
 	}
+	advices, prev, remaining, err := h.loadAdvices(r.Context(), identityFrom(r).ShopID, st)
+	if err != nil {
+		writeInternal(w, r, err)
+		return
+	}
+	st.Advices, st.PreviousAdvices, st.AdviceRemaining = advices, prev, &remaining
 	writeJSON(w, http.StatusOK, st)
 }
 

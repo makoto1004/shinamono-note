@@ -48,28 +48,33 @@ try {
     "== 0001 のテスト（0003 のあと）"; Invoke-Psql 't3' @('-f', "$root/database/tests/0001_constraints_test.sql")
     "== 0002 のテスト（0003 のあと）"; Invoke-Psql 't3' @('-f', "$root/database/tests/0002_feedback_test.sql")
     "== 0003 のテスト"; Invoke-Psql 't3' @('-f', "$root/database/tests/0003_stocktake_test.sql")
+    # 0004（AI の答えと使用量）を足した DB でも、0001〜0003 のテストが通ることを確かめる（2026-12-04）
+    Invoke-Psql 'postgres' @('-c', 'CREATE DATABASE t4')
+    Invoke-Psql 't4' @('-f', "$root/database/migrations/0001_init.sql", '-f', "$root/database/migrations/0002_feedback.sql", '-f', "$root/database/migrations/0003_stocktake.sql", '-f', "$root/database/migrations/0004_stocktake_advice.sql")
+    foreach ($t in '0001_constraints_test', '0002_feedback_test', '0003_stocktake_test', '0004_stocktake_advice_test') { "== $t（0004 のあと）"; Invoke-Psql 't4' @('-f', "$root/database/tests/$t.sql") }
     # 0005（商品の絵の欄）を足した DB でも、前のテストが通ることを確かめる（2026-12-05。0004 は AI の作業のブランチで使う番号）
     Invoke-Psql 'postgres' @('-c', 'CREATE DATABASE t5')
-    Invoke-Psql 't5' @('-f', "$root/database/migrations/0001_init.sql", '-f', "$root/database/migrations/0002_feedback.sql", '-f', "$root/database/migrations/0003_stocktake.sql", '-f', "$root/database/migrations/0005_product_icon.sql")
+    Invoke-Psql 't5' @('-f', "$root/database/migrations/0001_init.sql", '-f', "$root/database/migrations/0002_feedback.sql", '-f', "$root/database/migrations/0003_stocktake.sql", '-f', "$root/database/migrations/0004_stocktake_advice.sql", '-f', "$root/database/migrations/0005_product_icon.sql")
     "== 0001 のテスト（0005 のあと）"; Invoke-Psql 't5' @('-f', "$root/database/tests/0001_constraints_test.sql")
     "== 0003 のテスト（0005 のあと）"; Invoke-Psql 't5' @('-f', "$root/database/tests/0003_stocktake_test.sql")
     "== 0005 のテスト"; Invoke-Psql 't5' @('-f', "$root/database/tests/0005_product_icon_test.sql")
     # 0006（破損の種類・記録の値段）を足した DB でも、前のテストが通ることを確かめる（2026-12-07）
     Invoke-Psql 'postgres' @('-c', 'CREATE DATABASE t6')
-    Invoke-Psql 't6' @('-f', "$root/database/migrations/0001_init.sql", '-f', "$root/database/migrations/0002_feedback.sql", '-f', "$root/database/migrations/0003_stocktake.sql", '-f', "$root/database/migrations/0005_product_icon.sql", '-f', "$root/database/migrations/0006_feedback3.sql")
+    Invoke-Psql 't6' @('-f', "$root/database/migrations/0001_init.sql", '-f', "$root/database/migrations/0002_feedback.sql", '-f', "$root/database/migrations/0003_stocktake.sql", '-f', "$root/database/migrations/0004_stocktake_advice.sql", '-f', "$root/database/migrations/0005_product_icon.sql", '-f', "$root/database/migrations/0006_feedback3.sql")
     "== 0001 のテスト（0006 のあと）"; Invoke-Psql 't6' @('-f', "$root/database/tests/0001_constraints_test.sql")
     "== 0003 のテスト（0006 のあと）"; Invoke-Psql 't6' @('-f', "$root/database/tests/0003_stocktake_test.sql")
     "== 0006 のテスト"; Invoke-Psql 't6' @('-f', "$root/database/tests/0006_feedback3_test.sql")
     # 0006 の移行：前の形の記録を入れてから 0006 を流し、値段が入るかを確かめる
     Invoke-Psql 'postgres' @('-c', 'CREATE DATABASE t6m')
-    Invoke-Psql 't6m' @('-f', "$root/database/migrations/0001_init.sql", '-f', "$root/database/migrations/0002_feedback.sql", '-f', "$root/database/migrations/0003_stocktake.sql", '-f', "$root/database/migrations/0005_product_icon.sql", '-f', "$root/database/tests/0006_migration_seed.sql", '-f', "$root/database/migrations/0006_feedback3.sql")
+    Invoke-Psql 't6m' @('-f', "$root/database/migrations/0001_init.sql", '-f', "$root/database/migrations/0002_feedback.sql", '-f', "$root/database/migrations/0003_stocktake.sql", '-f', "$root/database/migrations/0004_stocktake_advice.sql", '-f', "$root/database/migrations/0005_product_icon.sql", '-f', "$root/database/tests/0006_migration_seed.sql", '-f', "$root/database/migrations/0006_feedback3.sql")
     "== 0006 の移行のテスト"; Invoke-Psql 't6m' @('-f', "$root/database/tests/0006_migration_check.sql")
     # 0007（いつもの発注数・たのんだ数）を足した DB でも、前のテストが通ることを確かめる（2026-12-13）
     Invoke-Psql 'postgres' @('-c', 'CREATE DATABASE t7')
-    Invoke-Psql 't7' @('-f', "$root/database/migrations/0001_init.sql", '-f', "$root/database/migrations/0002_feedback.sql", '-f', "$root/database/migrations/0003_stocktake.sql", '-f', "$root/database/migrations/0005_product_icon.sql", '-f', "$root/database/migrations/0006_feedback3.sql", '-f', "$root/database/migrations/0007_purchase_order.sql")
+    Invoke-Psql 't7' @('-f', "$root/database/migrations/0001_init.sql", '-f', "$root/database/migrations/0002_feedback.sql", '-f', "$root/database/migrations/0003_stocktake.sql", '-f', "$root/database/migrations/0004_stocktake_advice.sql", '-f', "$root/database/migrations/0005_product_icon.sql", '-f', "$root/database/migrations/0006_feedback3.sql", '-f', "$root/database/migrations/0007_purchase_order.sql")
     "== 0001 のテスト（0007 のあと）"; Invoke-Psql 't7' @('-f', "$root/database/tests/0001_constraints_test.sql")
     "== 0006 のテスト（0007 のあと）"; Invoke-Psql 't7' @('-f', "$root/database/tests/0006_feedback3_test.sql")
     "== 0007 のテスト"; Invoke-Psql 't7' @('-f', "$root/database/tests/0007_purchase_order_test.sql")
+    "== 0004 のテスト（0007 のあと）"; Invoke-Psql 't7' @('-f', "$root/database/tests/0004_stocktake_advice_test.sql")
     $code = 0
 } finally {
     if ($started) { & "$bin\pg_ctl.exe" stop -D $data -m immediate -w | Out-Null }
