@@ -165,6 +165,8 @@ func newHandler(db *sql.DB, cfg config, a authenticator, shop shopResolver) http
 	// /api/me だけは、お店を引かずに通行証だけ確かめる
 	root := http.NewServeMux()
 	root.Handle("GET /api/me", requireToken(a, http.HandlerFunc(meHandler)))
+	// 監視の入り口。ログインなしで見られるのは、この 1 つだけ
+	root.HandleFunc("GET /api/health", (&healthHandler{db: db}).check)
 	root.Handle("/", api)
 	return root
 }

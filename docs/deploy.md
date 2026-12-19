@@ -35,6 +35,7 @@
 | 8 | 公開できたか確かめる | ブラウザ・PC |
 | 9 | 2 回目からの更新・止め方 | 各所 |
 | 10 | 毎朝のメール通知（2026-12-13） | AWS コンソール（SES）・ブラウザの SSH |
+| 11 | 監視（2026-12-19） | UptimeRobot・AWS コンソール |
 
 ---
 
@@ -439,6 +440,7 @@ docker compose -f compose.prod.yaml exec -T db psql -U sorosoro -d sorosoro -c "
 | データベースに外から届かない | PC の PowerShell で `Test-NetConnection shinamono.mise-register.com -Port 5432` | 失敗する（`TcpTestSucceeded : False`） |
 | API に外から直接届かない | `Test-NetConnection shinamono.mise-register.com -Port 8080` | 失敗する（`TcpTestSucceeded : False`） |
 | ログインなしでは API が使えない | PowerShell で `curl.exe -i https://shinamono.mise-register.com/api/products` | `401`。本文に `UNAUTHORIZED` |
+| 監視の入り口が動いている | PowerShell で `curl.exe -i https://shinamono.mise-register.com/api/health` | `200`。本文は `{"status":"ok"}`（ログインなしで見られるのは、この API だけ） |
 | ログインしても、お店が無い人は入れない | お店を登録していないユーザーでログインする（確かめ用の 2 人目のユーザーを、手順 1-4 の要領で作る。手順 6 の登録はしない） | 「このアカウントにはお店が登録されていません」（403） |
 
 - 費用：無料。
@@ -615,6 +617,52 @@ crontab -e
 - 確かめ方：翌朝、メールが届く（0 件の日は届かない）。`~/backups/notify.log` に「送りました」か「送る商品はありません」が書かれている。
 - **週に 1 回、バックアップの確認（7-1）と一緒に `tail ~/backups/notify.log` を見る。** 「メール通知に失敗しました」が無いかを確かめる（cron は失敗しても知らせてこない）。
 - notify.log には件数だけが書かれ、送り先のアドレスやパスワードは書かれない（SES のエラーの返事にアドレスが入っていても、「<アドレス>」に伏せて書く）。
+
+---
+
+## 手順 11　監視（2026-12-19）
+
+止まったことに、お客さんより先に気づくためのもの。外から見る監視（11-1）と、サーバーの中の元気さを見るアラーム（11-2）の 2 つを使う。
+
+- **始める前に、監視の入り口 `/api/health` が入った版をサーバーに載せておく**（手順 4 → 9-1。データベースの表は変わらないので、9-2 の SQL は要らない）。PC で `curl.exe -i https://shinamono.mise-register.com/api/health` を打ち、`200` と `{"status":"ok"}` が出ることを確かめる。
+- `/api/health` は、データベースまでつながれば `200`、つながらないか 3 秒以内に返事がなければ `503` を返す。だれでも見られるので、理由は返さず、api のログにだけ書く。
+- 登録と AWS の作業は、まことさんが行う。知らせる先のメールアドレスは、この手順書・リポジトリ・チャットに書かない。
+
+### 11-1　外からの監視（UptimeRobot）
+
+1. https://uptimerobot.com/ で無料のアカウントを作る（無料プランは 5 分ごと・50 件まで。仕事での利用もできる。2026-12-19 に料金ページで確認）。
+2. 監視を 1 つ足す。画面の言葉は変わることがある。
+   - 種類：HTTP(s)
+   - アドレス：`https://shinamono.mise-register.com/api/health`
+   - 間隔：5 分
+   - 知らせ方：自分のメール
+3. 状態を見せる公開ページ（ステータスページ）は作らない。
+
+- 費用：無料。
+- 確かめ方：
+  1. 監視の状態が「Up」になる。
+  2. **止まったときにメールが来るかを、1 度だけ試す。** サーバーで `cd ~/shinamono && docker compose -f compose.prod.yaml stop api` をして、「Down」のメールを待つ（10 分ほど）。届いたら `docker compose -f compose.prod.yaml start api` で戻し、「Up」のメールも届くことを見る。この間はアプリが使えないので、お店で使っていない時間に行う。
+
+### 11-2　サーバーのアラーム（Lightsail）
+
+1. Lightsail の画面でインスタンスを開き、「メトリクス」のタブを開く。
+2. 通知の連絡先に自分のメールを足す。**確認のメール（件名 `AWS Notification - Subscription Confirmation`）のリンクを押すまで、知らせは届かない。** 届かないときは迷惑メールを見る。
+3. 次の 2 つのアラームを足す（指標を選ぶ →「アラームの追加」）。
+
+| 指標 | 条件 | 意味 |
+|---|---|---|
+| ステータスチェックの失敗（StatusCheckFailed） | 0 より大きい・10 分で 2 回 | サーバーそのものが止まった（再起動のときの誤報を避けるため 2 回） |
+| CPU 使用率（CPUUtilization） | 80% 以上・15 分で 3 回 | 重い状態が続いている（80% は最初の目安。誤報が多ければ上げる） |
+
+- 費用：AWS の説明ページでは確かめられなかった。**作るときの画面で確かめる。**
+- 確かめ方：アラームの一覧に 2 つが出て、状態が「OK」になる（はじめは「データ不足」と出る）。
+
+### 11-3　止まったという知らせが来たら
+
+1. ブラウザで `https://shinamono.mise-register.com/` を開く。画面も出なければ、サーバーか caddy。画面は出て `/api/health` だけだめなら、api かデータベース。
+2. サーバーで `cd ~/shinamono && docker compose -f compose.prod.yaml ps` を見て、`running` でないものを探す。
+3. `docker compose -f compose.prod.yaml logs --tail 50 api` を見る。データベースにつながらないときは「監視：データベースに…」と出ている。
+4. 止まっているものは `docker compose -f compose.prod.yaml up -d` で動かし直す。
 
 ---
 
