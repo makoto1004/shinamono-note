@@ -1,14 +1,14 @@
 openapi: 3.1.0
 info:
   title: mise & しなものノート API
-  version: 0.6.0
+  version: 0.7.0
   description: |
     小さなお店の在庫・商品管理アプリ mise & しなものノート の API（最初の版）。
     - 画面（React）と処理（Go）のあいだのやり取りを決める。
     - ログインは AWS Cognito でほかの自作アプリと共通にする（2026-11-15 決定。業務ルール 7 章）。
       ログイン・ログアウトの画面と処理は Cognito が受け持つので、この API には作らない。
     - 画面は Cognito から受け取った通行証（アクセストークン、60 分で切れる）をメモリの中だけに持ち、
-      すべての API に「Authorization: Bearer 通行証」の形で送る。
+      すべての API に「Authorization: Bearer 通行証」の形で送る（監視の入り口 /api/health だけは、通行証なしで見られる）。
     - API（Go）は、通行証の署名・発行元・用途（access）・アプリ・期限を確かめる。だめなら 401 UNAUTHORIZED を返す。
     - 通行証が正しくても、その利用者（sub）が shop_users に登録されていなければ 403 NO_SHOP を返す（/api/me だけは返さない）。
     - クッキーを使わないので、ほかのサイトからのなりすましの書き込み（CSRF）は起きにくい。
@@ -22,6 +22,7 @@ servers:
     description: 開発用（このパソコン）
 
 tags:
+  - name: 監視
   - name: ログイン
   - name: 商品
   - name: 在庫の記録
@@ -31,6 +32,28 @@ security:
   - cognito: []
 
 paths:
+  /api/health:
+    get:
+      tags: [監視]
+      summary: 動いているかを返す（外の監視サービスが 5 分ごとに見に来る）
+      description: |
+        データベースまでつながるかを確かめる。ログインなしで見られる。HEAD でもよい。
+        だれでも見られるので、だめなときの理由は返さず、サーバーのログにだけ書く
+      security: []
+      responses:
+        '200':
+          description: 動いている
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Health' }
+              example: { status: ok }
+        '503':
+          description: データベースにつながらない、または 3 秒以内に返事がない
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Health' }
+              example: { status: error }
+
   /api/me:
     get:
       tags: [ログイン]
@@ -703,6 +726,12 @@ components:
       schema: { type: integer, minimum: 1 }
 
   schemas:
+    Health:
+      type: object
+      required: [status]
+      properties:
+        status: { type: string, enum: [ok, error] }
+
     ProductStatus:
       type: string
       enum: [active, ended]
