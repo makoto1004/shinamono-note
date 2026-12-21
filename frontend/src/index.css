@@ -265,12 +265,12 @@ h2, .day-head { font-family: var(--font-heading); }
 .logo-mise { font-family: 'Cormorant Garamond', 'Times New Roman', serif; font-size: 1.6rem; font-weight: 600; letter-spacing: 0.01em; }
 .logo-amp { font-family: 'Cormorant Garamond', 'Times New Roman', serif; font-style: italic; font-weight: 500; font-size: 1.45rem; color: var(--accent); }
 .logo-name { font-family: var(--font-heading); font-size: 1.05rem; font-weight: 700; letter-spacing: 0.04em; }
-/* ヘッダー：名前が長い（しなものノート）ので、641〜900px ではメニューを 2 段目に回し、ロゴの右に「機器・障害へ」「ログアウト」を置く */
+/* ヘッダー：名前が長い（しなものノート）ので、641〜900px ではメニューを 2 段目に回し、ロゴの右に「ログアウト」を置く */
 @media (min-width: 641px) and (max-width: 900px) {
   .app-nav { order: 3; flex-basis: 100%; }
 }
-.app-header-inner > a.link-button { margin-left: auto; }
-/* 480px 以下：1 段目にロゴ、2 段目に「機器・障害へ」「ログアウト」、3 段目にメニュー */
+.app-header-inner > .link-button { margin-left: auto; }
+/* 480px 以下：1 段目にロゴ、2 段目に「ログアウト」、3 段目にメニュー */
 @media (max-width: 480px) {
   .app-name { flex: 1 0 100%; }
 }
