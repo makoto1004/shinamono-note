@@ -101,7 +101,7 @@ func (h *movementHandler) createStocktake(w http.ResponseWriter, r *http.Request
 		writeValidation(w, fields)
 		return
 	}
-	id := identityFrom(r)
+	who := identityFrom(r) // 利用者（お店とだれか）
 	if in.BusinessDate == nil {
 		today := time.Now().In(jst).Format("2006-01-02")
 		in.BusinessDate = &today
@@ -133,7 +133,7 @@ func (h *movementHandler) createStocktake(w http.ResponseWriter, r *http.Request
 		var s locked
 		err := tx.QueryRowContext(ctx,
 			`SELECT stock, status, cost_price FROM products WHERE id = $1 AND shop_id = $2 FOR UPDATE`,
-			pid, id.ShopID).Scan(&s.stock, &s.status, &s.cost)
+			pid, who.ShopID).Scan(&s.stock, &s.status, &s.cost)
 		if err == nil {
 			stocks[pid] = s
 		} else if !isNoRows(err) {
@@ -183,7 +183,7 @@ func (h *movementHandler) createStocktake(w http.ResponseWriter, r *http.Request
 		INSERT INTO stocktakes (shop_id, business_date, counted_count, diff_count, loss_total, missing_cost_count, note, created_by)
 		VALUES ($1, $2::date, $3, $4, $5, $6, $7, $8)
 		RETURNING id, created_at`,
-		id.ShopID, st.BusinessDate, st.CountedCount, st.DiffCount, st.LossTotal, st.MissingCostCount, st.Note, id.Sub).
+		who.ShopID, st.BusinessDate, st.CountedCount, st.DiffCount, st.LossTotal, st.MissingCostCount, st.Note, who.Sub).
 		Scan(&st.ID, &st.CreatedAt)
 	if err != nil {
 		writeInternal(w, r, err)
@@ -201,11 +201,11 @@ func (h *movementHandler) createStocktake(w http.ResponseWriter, r *http.Request
 			INSERT INTO stock_movements (shop_id, product_id, kind, quantity, stock_after, note, business_date, created_by)
 			VALUES ($1, $2, 'count', $3, $3, $4, $5::date, $6)
 			RETURNING id`,
-			id.ShopID, *it.ProductID, *it.Counted, it.Note, st.BusinessDate, id.Sub).Scan(&mvID)
+			who.ShopID, *it.ProductID, *it.Counted, it.Note, st.BusinessDate, who.Sub).Scan(&mvID)
 		if err == nil {
 			_, err = tx.ExecContext(ctx,
 				`UPDATE products SET stock = $1, updated_at = now() WHERE id = $2 AND shop_id = $3`,
-				*it.Counted, *it.ProductID, id.ShopID)
+				*it.Counted, *it.ProductID, who.ShopID)
 		}
 		if err == nil {
 			var cost, value *int64
@@ -216,7 +216,7 @@ func (h *movementHandler) createStocktake(w http.ResponseWriter, r *http.Request
 			_, err = tx.ExecContext(ctx, `
 				INSERT INTO stocktake_items (stocktake_id, shop_id, product_id, book_stock, counted, diff, cost_price, diff_value, note, movement_id)
 				VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)`,
-				st.ID, id.ShopID, *it.ProductID, *it.BookStock, *it.Counted, *it.Counted-*it.BookStock, cost, value, it.Note, mvID)
+				st.ID, who.ShopID, *it.ProductID, *it.BookStock, *it.Counted, *it.Counted-*it.BookStock, cost, value, it.Note, mvID)
 		}
 		if err != nil {
 			writeInternal(w, r, err)

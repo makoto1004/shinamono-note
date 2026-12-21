@@ -16,8 +16,7 @@ import (
 )
 
 type productHandler struct {
-	db  *sql.DB
-	cfg config
+	db *sql.DB
 }
 
 type productJSON struct {
