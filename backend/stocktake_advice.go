@@ -113,23 +113,27 @@ func previousAdvices(ctx context.Context, q interface {
 			for _, c := range it.Causes {
 				titles = append(titles, c.Title)
 			}
-			q := p
-			q.ProductID, q.Titles = it.ProductID, titles
-			res[it.ProductID] = q
+			// 引数の q（DB）と重ならない名前にする。p（その回の情報）を写して商品ごとに埋める
+			found := p
+			found.ProductID, found.Titles = it.ProductID, titles
+			res[it.ProductID] = found
 		}
 	}
 	return res, rows.Err()
 }
 
+// 画面に出す商品の名札（商品コードと商品名）
+type productLabel struct{ Code, Name string }
+
 // 保存した答えを、画面に出す形にする（商品コード・名前、先月と同じ title の印）
-func toAdviceJSON(id int64, model string, at time.Time, st storedAdvice, names map[int64][2]string, prev map[int64]previousAdviceJSON) adviceJSON {
+func toAdviceJSON(id int64, model string, at time.Time, st storedAdvice, names map[int64]productLabel, prev map[int64]previousAdviceJSON) adviceJSON {
 	out := adviceJSON{ID: id, Model: model, CreatedAt: at, Summary: st.Summary, OmittedCount: st.OmittedCount, Items: []adviceItemJSON{}}
 	for _, it := range st.Items {
 		before := map[string]bool{}
 		for _, t := range prev[it.ProductID].Titles {
 			before[t] = true
 		}
-		item := adviceItemJSON{ProductID: it.ProductID, ProductCode: names[it.ProductID][0], ProductName: names[it.ProductID][1], Causes: []adviceCauseJSON{}}
+		item := adviceItemJSON{ProductID: it.ProductID, ProductCode: names[it.ProductID].Code, ProductName: names[it.ProductID].Name, Causes: []adviceCauseJSON{}}
 		for _, c := range it.Causes {
 			item.Causes = append(item.Causes, adviceCauseJSON{Title: c.Title, Reason: c.Reason, Check: c.Check, Repeated: before[c.Title]})
 		}
@@ -140,10 +144,10 @@ func toAdviceJSON(id int64, model string, at time.Time, st storedAdvice, names m
 
 // 詳細に足す：その回の答え（新しい順）・前の回の答え・残りの回数
 func (h *movementHandler) loadAdvices(ctx context.Context, shopID int64, st stocktakeJSON) ([]adviceJSON, []previousAdviceJSON, adviceRemainingJSON, error) {
-	names := map[int64][2]string{}
+	names := map[int64]productLabel{}
 	ids := map[int64]bool{}
 	for _, l := range st.Lines {
-		names[l.ProductID] = [2]string{l.ProductCode, l.ProductName}
+		names[l.ProductID] = productLabel{Code: l.ProductCode, Name: l.ProductName}
 		ids[l.ProductID] = true
 	}
 	prev, err := previousAdvices(ctx, h.db, shopID, st.CreatedAt, ids)
@@ -200,7 +204,7 @@ func (h *movementHandler) createAdvice(w http.ResponseWriter, r *http.Request) {
 		writeStocktakeNotFound(w)
 		return
 	}
-	id := identityFrom(r)
+	who := identityFrom(r) // 利用者（お店とだれか）
 	ctx := r.Context()
 	// AI は 30 秒ほどかかるので、この URL だけ書き込みの期限を延ばす（サーバー全体は 10 秒。最終点検の指摘）
 	_ = http.NewResponseController(w).SetWriteDeadline(time.Now().Add(adviceTimeout + 30*time.Second))
@@ -233,7 +237,7 @@ func (h *movementHandler) createAdvice(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	// 上限なら、ロックを取る前に断る（つながりを使って待たせない）
-	if msg, err := h.adviceLimitMessage(ctx, h.db, id.ShopID, stID); err != nil {
+	if msg, err := h.adviceLimitMessage(ctx, h.db, who.ShopID, stID); err != nil {
 		writeInternal(w, r, err)
 		return
 	} else if msg != "" {
@@ -251,7 +255,7 @@ func (h *movementHandler) createAdvice(w http.ResponseWriter, r *http.Request) {
 	defer tx.Rollback()
 	// お店ごとに 1 つずつ（同時に押しても上限を超えないように）。ほかの画面で聞いている間は、待たずにすぐ断る
 	var locked bool
-	if err := tx.QueryRowContext(ctx, `SELECT pg_try_advisory_xact_lock($1, $2)`, adviceLockKey, int32(id.ShopID)).Scan(&locked); err != nil {
+	if err := tx.QueryRowContext(ctx, `SELECT pg_try_advisory_xact_lock($1, $2)`, adviceLockKey, int32(who.ShopID)).Scan(&locked); err != nil {
 		writeInternal(w, r, err)
 		return
 	}
@@ -260,7 +264,7 @@ func (h *movementHandler) createAdvice(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	// ロックを取ってから、もう一度数える（同時に押した分を数えるため）
-	if msg, err := h.adviceLimitMessage(ctx, tx, id.ShopID, stID); err != nil {
+	if msg, err := h.adviceLimitMessage(ctx, tx, who.ShopID, stID); err != nil {
 		writeInternal(w, r, err)
 		return
 	} else if msg != "" {
@@ -268,7 +272,7 @@ func (h *movementHandler) createAdvice(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	in, omitted, err := h.buildAdviceInput(ctx, tx, id.ShopID, st)
+	in, omitted, err := h.buildAdviceInput(ctx, tx, who.ShopID, st)
 	if err != nil {
 		writeInternal(w, r, err)
 		return
@@ -295,12 +299,12 @@ func (h *movementHandler) createAdvice(w http.ResponseWriter, r *http.Request) {
 	case !ok:
 		result = "ai failed: no_known_items"
 	}
-	log.Printf("AI 棚卸しの原因：shop=%d result=%s model=%s in=%d out=%d took=%s", id.ShopID, result, usage.Model, usage.InputTokens, usage.OutputTokens, took.Round(time.Millisecond))
+	log.Printf("AI 棚卸しの原因：shop=%d result=%s model=%s in=%d out=%d took=%s", who.ShopID, result, usage.Model, usage.InputTokens, usage.OutputTokens, took.Round(time.Millisecond))
 	// 使用量は、成功も失敗も記録する（ログには数だけ。答えの中身・メモは出さない）
 	if _, err := tx.ExecContext(ctx, `
 		INSERT INTO ai_usages (shop_id, feature, model, input_tokens, output_tokens, cost_yen, succeeded)
 		VALUES ($1, 'stocktake_advice', $2, $3, $4, $5, $6)`,
-		id.ShopID, usage.Model, usage.InputTokens, usage.OutputTokens, math.Round(costYen(usage, h.cfg.AIYenPerUSD)*10000)/10000, succeeded); err != nil {
+		who.ShopID, usage.Model, usage.InputTokens, usage.OutputTokens, math.Round(costYen(usage, h.cfg.AIYenPerUSD)*10000)/10000, succeeded); err != nil {
 		writeInternal(w, r, err)
 		return
 	}
@@ -323,7 +327,7 @@ func (h *movementHandler) createAdvice(w http.ResponseWriter, r *http.Request) {
 	if err := tx.QueryRowContext(ctx, `
 		INSERT INTO stocktake_advices (shop_id, stocktake_id, model, advice, input_tokens, output_tokens, created_by)
 		VALUES ($1, $2, $3, $4, $5, $6, $7) RETURNING id, created_at`,
-		id.ShopID, stID, usage.Model, raw, usage.InputTokens, usage.OutputTokens, id.Sub).Scan(&advID, &at); err != nil {
+		who.ShopID, stID, usage.Model, raw, usage.InputTokens, usage.OutputTokens, who.Sub).Scan(&advID, &at); err != nil {
 		writeInternal(w, r, err)
 		return
 	}
@@ -331,13 +335,13 @@ func (h *movementHandler) createAdvice(w http.ResponseWriter, r *http.Request) {
 		writeInternal(w, r, err)
 		return
 	}
-	names := map[int64][2]string{}
+	names := map[int64]productLabel{}
 	ids := map[int64]bool{}
 	for _, l := range st.Lines {
-		names[l.ProductID] = [2]string{l.ProductCode, l.ProductName}
+		names[l.ProductID] = productLabel{Code: l.ProductCode, Name: l.ProductName}
 		ids[l.ProductID] = true
 	}
-	prev, err := previousAdvices(ctx, h.db, id.ShopID, st.CreatedAt, ids)
+	prev, err := previousAdvices(ctx, h.db, who.ShopID, st.CreatedAt, ids)
 	if err != nil {
 		writeInternal(w, r, err)
 		return

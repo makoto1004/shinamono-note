@@ -39,10 +39,10 @@ func (in *movementCorrect) validate() map[string]string {
 		if in.Kind == nil || !validMoveKind(*in.Kind) {
 			f["kind"] = moveKindMessage
 		}
-		checkInt(f, "quantity", in.Quantity, "数", 1, 999999, true) // R6
+		checkInt(f, "quantity", in.Quantity, "数", 1, maxQuantity, true) // R6
 	}
-	// アプリが付ける「訂正：…の記録」と合わせて 200 文字に収まるように 150 文字まで
-	checkText(f, "note", in.Note, "メモ", 150, false)
+	// アプリが付ける「訂正：…の記録」と合わせて maxNoteLen（200 文字）に収まるように、maxCorrectNoteLen（150 文字）まで
+	checkText(f, "note", in.Note, "メモ", maxCorrectNoteLen, false)
 	in.Note = emptyToNil(in.Note)
 	return f
 }

@@ -41,8 +41,8 @@ func (in *movementCreate) validate() map[string]string {
 	if in.Kind == nil || !validMoveKind(*in.Kind) {
 		f["kind"] = moveKindMessage
 	}
-	checkInt(f, "quantity", in.Quantity, "数", 1, 999999, true) // R6
-	checkText(f, "note", in.Note, "メモ", 200, false)
+	checkInt(f, "quantity", in.Quantity, "数", 1, maxQuantity, true) // R6
+	checkText(f, "note", in.Note, "メモ", maxNoteLen, false)
 	in.Note = emptyToNil(in.Note)
 	in.BusinessDate = emptyToNil(in.BusinessDate)
 	checkBusinessDate(f, "business_date", in.BusinessDate)

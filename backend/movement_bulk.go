@@ -12,8 +12,6 @@ import (
 	"time"
 )
 
-const bulkMaxLines = 500
-
 type bulkLine struct {
 	ProductID *int64 `json:"product_id"`
 	Quantity  *int   `json:"quantity"`
@@ -34,7 +32,7 @@ func (in *bulkCreate) validate() map[string]string {
 	if in.Kind == nil || !validMoveKind(*in.Kind) {
 		f["kind"] = moveKindMessage
 	}
-	checkText(f, "note", in.Note, "メモ", 200, false)
+	checkText(f, "note", in.Note, "メモ", maxNoteLen, false)
 	in.Note = emptyToNil(in.Note)
 	in.BusinessDate = emptyToNil(in.BusinessDate)
 	checkBusinessDate(f, "business_date", in.BusinessDate)
@@ -58,7 +56,7 @@ func (in *bulkCreate) validate() map[string]string {
 			continue
 		}
 		seen[*l.ProductID] = true
-		checkInt(f, key, l.Quantity, "数", 1, 999999, true) // R6
+		checkInt(f, key, l.Quantity, "数", 1, maxQuantity, true) // R6
 	}
 	return f
 }

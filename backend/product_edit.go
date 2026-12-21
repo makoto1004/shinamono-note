@@ -106,7 +106,7 @@ func (h *productHandler) update(w http.ResponseWriter, r *http.Request) {
 		switch key {
 		case "code", "name":
 			label := map[string]string{"code": "商品コード", "name": "商品名"}[key]
-			max := map[string]int{"code": 32, "name": 100}[key]
+			max := map[string]int{"code": maxCodeLen, "name": maxNameLen}[key]
 			var s string
 			if isNull || json.Unmarshal(val, &s) != nil {
 				f[key] = label + "を入れてください"
@@ -117,10 +117,10 @@ func (h *productHandler) update(w http.ResponseWriter, r *http.Request) {
 		case "reorder_point":
 			var n int
 			if isNull || json.Unmarshal(val, &n) != nil {
-				f[key] = "発注点は 0 から 999,999 までの整数で入れてください"
+				f[key] = "発注点は 0 から " + commas(maxQuantity) + " までの整数で入れてください"
 				continue
 			}
-			checkInt(f, key, &n, "発注点", 0, 999999, true)
+			checkInt(f, key, &n, "発注点", 0, maxQuantity, true)
 			set(key, n)
 		case "supplier":
 			var s *string
@@ -128,31 +128,31 @@ func (h *productHandler) update(w http.ResponseWriter, r *http.Request) {
 				f[key] = "仕入れ先は文字で入れてください"
 				continue
 			}
-			checkText(f, key, s, "仕入れ先", 100, false)
+			checkText(f, key, s, "仕入れ先", maxSupplierLen, false)
 			set(key, emptyToNil(s))
 		case "cost_price":
 			var n *int
 			if json.Unmarshal(val, &n) != nil {
-				f[key] = "仕入れ価格は 0 から 9,999,999 までの整数で入れてください"
+				f[key] = "仕入れ価格は 0 から " + commas(maxPrice) + " までの整数で入れてください"
 				continue
 			}
-			checkInt(f, key, n, "仕入れ価格", 0, 9999999, false)
+			checkInt(f, key, n, "仕入れ価格", 0, maxPrice, false)
 			set(key, n)
 		case "sale_price": // 売値（税込。2026-11-28 追加）。null で空にできる
 			var n *int
 			if json.Unmarshal(val, &n) != nil {
-				f[key] = "売値は 0 から 9,999,999 までの整数で入れてください"
+				f[key] = "売値は 0 から " + commas(maxPrice) + " までの整数で入れてください"
 				continue
 			}
-			checkInt(f, key, n, "売値", 0, 9999999, false)
+			checkInt(f, key, n, "売値", 0, maxPrice, false)
 			set(key, n)
 		case "usual_order_qty": // いつもの発注数（2026-12-13 追加）。null で空にできる
 			var n *int
 			if json.Unmarshal(val, &n) != nil {
-				f[key] = "いつもの発注数は 1 から 99,999 までの整数で入れてください"
+				f[key] = "いつもの発注数は 1 から " + commas(maxOrderQty) + " までの整数で入れてください"
 				continue
 			}
-			checkInt(f, key, n, "いつもの発注数", 1, 99999, false)
+			checkInt(f, key, n, "いつもの発注数", 1, maxOrderQty, false)
 			set(key, n)
 		case "icon": // 商品の絵（2026-12-05 追加）。null・空文字で絵なしにできる
 			var s *string

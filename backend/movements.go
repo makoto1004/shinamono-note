@@ -65,8 +65,8 @@ func (h *movementHandler) list(w http.ResponseWriter, r *http.Request) {
 	limit := 50
 	if s := query.Get("limit"); s != "" {
 		n, err := strconv.Atoi(s)
-		if err != nil || n < 1 || n > 100 {
-			fields["limit"] = "1 から 100 までの整数で指定してください"
+		if err != nil || n < 1 || n > maxMovementsPageSize {
+			fields["limit"] = "1 から " + itoa(maxMovementsPageSize) + " までの整数で指定してください"
 		}
 		limit = n
 	}
