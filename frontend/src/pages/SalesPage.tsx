@@ -3,6 +3,7 @@
 // 2026-12-07（講師の指摘 3 回目 ①②③）：値段は記録した時のもの。破損は数えない
 import { useEffect, useState } from 'react';
 import { api, type ApiSalesReport } from '../api/client';
+import { notInTotalReason } from '../salesReport';
 import { EmptyState } from '../components/Illust';
 import CsvExportButton from '../components/CsvExportButton';
 import { thisMonth, monthLabel } from '../jst';
@@ -73,7 +74,7 @@ export default function SalesPage() {
               <tbody>
                 {report.items.map((it) => (
                   <tr key={it.product_id}>
-                    <th scope="row"><span className="name">{it.product_name}</span><span className="code">{it.product_code}</span></th>
+                    <th scope="row"><span className="name">{it.product_name}</span><span className="code">{it.product_code}</span>{notInTotalReason(it) && <span className="not-in-total">{notInTotalReason(it)}</span>}</th>
                     <td data-label="販売数">{it.quantity}</td>
                     <td data-label="売上">{money(it.sales)}</td>
                     <td data-label="原価">{money(it.cost)}</td>

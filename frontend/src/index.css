@@ -481,3 +481,6 @@ fieldset:disabled { opacity: 0.5; }
 /* 画面の下に数秒だけ出る知らせ（一覧を下までスクロールしていても見える。#39） */
 .toast { position: fixed; left: 50%; bottom: 16px; transform: translateX(-50%); z-index: 50; width: max-content; max-width: calc(100% - 32px); margin: 0; padding: 12px 16px; border-radius: var(--radius); background: var(--ok); color: #fff; font-weight: 700; box-shadow: 0 4px 16px rgb(0 0 0 / 0.2); }
 @media print { .toast { display: none; } }
+
+/* 売上の表で、上の合計に入っていない商品の理由（#41） */
+.sales-table .not-in-total { display: block; margin-top: 2px; font-size: 0.8rem; font-weight: 400; color: var(--muted); }
