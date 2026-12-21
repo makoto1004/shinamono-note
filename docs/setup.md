@@ -16,7 +16,7 @@
 | 画面 | React Router（画面の切り替え） | 7.18 | `frontend/package.json` |
 | 画面 | TypeScript（型のある JavaScript） | 7.0 | `frontend/package.json` |
 | 画面 | Vite（開発用のサーバーと組み立て） | 8.3 | `frontend/package.json` |
-| API | Go | 1.27.4 | `backend/go.mod` の `go` の行 |
+| API | Go | 1.27.5 | `backend/go.mod` の `go` の行 |
 | データベース | PostgreSQL | 17 | `compose.yaml` の `image: postgres:17` |
 | 道具 | Node.js / npm | 24.23 / 11.21 | `node -v`・`npm -v` で確かめた値 |
 | 道具 | Docker Desktop（データベースを箱に入れて動かす） | 29.10 | `docker --version` で確かめた値 |
@@ -26,7 +26,7 @@
 
 1. **Git**：https://git-scm.com/
 2. **Node.js 24**（npm も一緒に入ります）：https://nodejs.org/
-3. **Go 1.27.4 以上**：https://go.dev/dl/
+3. **Go 1.27.5 以上**：https://go.dev/dl/
 4. **PowerShell 7**（`pwsh` のコマンド。7-2 のテストで使う）：https://learn.microsoft.com/ja-jp/powershell/scripting/install/installing-powershell-on-windows
 5. **Docker Desktop**：https://www.docker.com/products/docker-desktop/ 。入れたあと起動し、左下が「Engine running」になるまで待ちます。
 

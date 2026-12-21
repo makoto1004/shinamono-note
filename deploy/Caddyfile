@@ -6,6 +6,11 @@ shinamono.mise-register.com {
 		Strict-Transport-Security "max-age=31536000"
 		X-Content-Type-Options nosniff
 		Referrer-Policy same-origin
+		# ほかのサイトにこの画面を埋め込ませない（だまして押させるのを防ぐ）。古いブラウザ向け。新しいものは下の frame-ancestors を見る
+		X-Frame-Options DENY
+		# 読み込み先を絞る：自分のサイト・Google フォント・ログインの通行証を受け取る Cognito だけ。
+		# 新しい外の部品（計測・画像など）を足すときは、ここにも足さないと動かない
+		Content-Security-Policy "default-src 'self'; script-src 'self'; style-src 'self' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data:; connect-src 'self' https://*.auth.ap-northeast-1.amazoncognito.com; object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'"
 	}
 
 	# /api/ は Go の API へ

@@ -5,10 +5,13 @@
 # 2. Go の API を 127.0.0.1:8091 で、Vite を 127.0.0.1:5181 で起動する（ふだんの 8080・5180 と重ならない）
 # 3. e2e/check.mjs を動かし、終わったら全部止めて、一時的な DB を消す
 # 別のスクリプトを動かすときは、名前を渡す（例：pwsh frontend/e2e/run.ps1 screens.mjs ＝ 資料用の画面の写真。2026-12-05）
-param([string]$Script = 'check.mjs')
+# -Built を付けると、ビルドした画面を、Caddyfile の守りのヘッダー（CSP）付きで確かめる。ポートが違うので、付けないほうと同時に動かせる（2026-12-20）
+param([string]$Script = 'check.mjs', [switch]$Built)
 $ErrorActionPreference = 'Stop'
 $root = Split-Path (Split-Path $PSScriptRoot -Parent) -Parent
-$pgPort = 55433
+$pgPort = if ($Built) { 55434 } else { 55433 }
+$apiPort = if ($Built) { 8092 } else { 8091 }
+$webPort = if ($Built) { 5182 } else { 5181 }
 $db = 'zaiko_e2e'
 
 $bin = Get-ChildItem 'C:\Program Files\PostgreSQL\*\bin\initdb.exe' -ErrorAction SilentlyContinue |
@@ -16,7 +19,7 @@ $bin = Get-ChildItem 'C:\Program Files\PostgreSQL\*\bin\initdb.exe' -ErrorAction
 if (-not $bin) { throw 'PostgreSQL のプログラム（initdb.exe）が見つかりません' }
 $bin = Split-Path $bin.FullName -Parent
 
-foreach ($p in $pgPort, 8091, 5181) {
+foreach ($p in $pgPort, $apiPort, $webPort) {
     if (Get-NetTCPConnection -State Listen -LocalPort $p -ErrorAction SilentlyContinue) { throw "ポート $p が使われています" }
 }
 
@@ -62,7 +65,7 @@ try {
     $psi.UseShellExecute = $false
     # 「$db?」と書くと「db?」という名前の変数になるので、${db} と書く
     $psi.Environment['DATABASE_URL'] = "postgres://e2e@127.0.0.1:$pgPort/${db}?sslmode=disable"
-    $psi.Environment['API_ADDR'] = '127.0.0.1:8091'
+    $psi.Environment['API_ADDR'] = "127.0.0.1:$apiPort"
     $psi.Environment['AUTH_MODE'] = 'dev'
     $psi.Environment['DEV_SHOP_ID'] = '1'
     $psi.Environment['DEV_USER_SUB'] = '00000000-0000-4000-8000-000000000001'
@@ -72,15 +75,25 @@ try {
 
     # Vite は node から直接起動する（Start-Process では npx を起動できないため）
     $vpsi = [Diagnostics.ProcessStartInfo]::new('node')
-    foreach ($a in "$root/frontend/node_modules/vite/bin/vite.js", '--host', '127.0.0.1', '--port', '5181', '--strictPort') { $vpsi.ArgumentList.Add($a) }
+    if ($Built) {
+        # 確かめ専用なので、ログインなし（dev）でビルドし、一時フォルダーに出す。公開用のビルド（npm run build）とは別
+        Push-Location "$root/frontend"
+        $env:VITE_AUTH_MODE = 'dev'
+        try { node node_modules/vite/bin/vite.js build --outDir "$work/dist" --logLevel warn; if ($LASTEXITCODE -ne 0) { throw 'vite build が失敗しました' } }
+        finally { Remove-Item Env:VITE_AUTH_MODE -ErrorAction SilentlyContinue; Pop-Location }
+        $webArgs = "$root/frontend/e2e/built-server.mjs", (Join-Path $work 'dist'), "$webPort", "http://127.0.0.1:$apiPort", "$work\csp.txt"
+    } else {
+        $webArgs = "$root/frontend/node_modules/vite/bin/vite.js", '--host', '127.0.0.1', '--port', "$webPort", '--strictPort'
+    }
+    foreach ($a in $webArgs) { $vpsi.ArgumentList.Add($a) }
     $vpsi.WorkingDirectory = "$root/frontend"
     $vpsi.UseShellExecute = $false
-    $vpsi.Environment['API_TARGET'] = 'http://127.0.0.1:8091'
+    $vpsi.Environment['API_TARGET'] = "http://127.0.0.1:$apiPort"
     $vpsi.Environment['VITE_AUTH_MODE'] = 'dev'
     $vite = [Diagnostics.Process]::Start($vpsi)
 
     # 両方が返事をするまで待つ
-    foreach ($u in 'http://127.0.0.1:8091/api/products', 'http://127.0.0.1:5181/') {
+    foreach ($u in "http://127.0.0.1:$apiPort/api/products", "http://127.0.0.1:$webPort/") {
         $ok = $false
         for ($i = 0; $i -lt 60; $i++) {
             try { Invoke-WebRequest $u -TimeoutSec 5 | Out-Null; $ok = $true; break } catch { Start-Sleep 1 }
@@ -88,9 +101,14 @@ try {
         if (-not $ok) { throw "$u が起動しませんでした" }
     }
 
-    $env:E2E_BASE = 'http://127.0.0.1:5181'
+    $env:E2E_BASE = "http://127.0.0.1:$webPort"
     node "$root/frontend/e2e/$Script"
     $code = $LASTEXITCODE
+    if (Test-Path "$work\csp.txt") {
+        Write-Host 'NG  守り（CSP）に引っかかったもの：'
+        Get-Content "$work\csp.txt" | Sort-Object -Unique | Write-Host
+        $code = 1
+    }
 } finally {
     if ($vite) { & taskkill /PID $vite.Id /T /F 2>&1 | Out-Null }
     if ($api -and -not $api.HasExited) { $api.Kill(); $api.WaitForExit() }
