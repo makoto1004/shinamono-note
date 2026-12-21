@@ -72,7 +72,7 @@ export default function StocktakePage() {
     const errors: Record<number, string> = {};
     for (const p of entered) {
       const n = parseCount(counts[p.id]);
-      if (n === null || n > 999999) {
+      if (n === null || n > LIMITS.count) {
         errors[p.id] = '数は 0 以上の整数で入れてください';
         continue;
       }
@@ -173,7 +173,7 @@ export default function StocktakePage() {
                   <span className="value">{l.value === null ? '―' : signedYen(l.value)}</span>
                   <input
                     type="text"
-                    maxLength={100}
+                    maxLength={LIMITS.stocktakeNote}
                     placeholder="原因のメモ（任意）"
                     aria-label={`${l.product.name} の原因のメモ`}
                     value={notes[l.product.id] ?? ''}

@@ -5,7 +5,8 @@ import { useRef, useState, type FormEvent } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { isOutgoing, KIND_REQUIRED_MESSAGE, MOVE_KIND_LABEL, MOVE_KIND_ORDER, parseCount, useStore, type FieldErrors, type MoveKind } from '../store';
 import { jstDaysAgo, jstToday } from '../jst';
-import { cheer, Flash } from '../components/Illust';
+import { cheer, Flash } from '../components/Illust';
+import { LIMITS } from '../productLimits';
 
 // URL の ?product= が変わったら、入力を作り直す
 export default function StockMovePage() {
@@ -135,7 +136,7 @@ function StockMoveForm({ params }: { params: URLSearchParams }) {
 
         <div className={`field ${errors.note ? 'has-error' : ''}`}>
           <label htmlFor="note">メモ<span className="opt">任意</span></label>
-          <input id="note" value={note} maxLength={200} onChange={(e) => setNote(e.target.value)} placeholder="例：11/19 販売分、〇〇商店から入荷" aria-invalid={Boolean(errors.note)} aria-describedby={errors.note ? 'note-error' : undefined} />
+          <input id="note" value={note} maxLength={LIMITS.note} onChange={(e) => setNote(e.target.value)} placeholder="例：11/19 販売分、〇〇商店から入荷" aria-invalid={Boolean(errors.note)} aria-describedby={errors.note ? 'note-error' : undefined} />
           {errors.note && <p className="error" id="note-error">{errors.note}</p>}
         </div>
 

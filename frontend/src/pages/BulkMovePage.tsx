@@ -6,7 +6,8 @@ import { useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { isOutgoing, KIND_REQUIRED_MESSAGE, MOVE_KIND_LABEL, MOVE_KIND_ORDER, parseCount, useStore, type BulkLine, type MoveKind } from '../store';
 import { cheer } from '../components/Illust';
-import { jstDaysAgo, jstToday } from '../jst';
+import { jstDaysAgo, jstToday } from '../jst';
+import { LIMITS } from '../productLimits';
 
 // 探したときに出す候補の数
 const MAX_CANDIDATES = 10;
@@ -84,10 +85,10 @@ export default function BulkMovePage() {
     setList(list.map((r) => (r.productId === id ? { ...r, quantityText: text } : r)));
   }
 
-  // 出荷・破損は在庫より上に増やせない。入荷は 999,999 まで
+  // 出荷・破損は在庫より上に増やせない。入荷は LIMITS.count（999,999）まで
   function step(id: number, delta: number, stock: number) {
     const now = parseCount(list.find((r) => r.productId === id)?.quantityText ?? '') ?? 0;
-    const max = outgoing ? Math.max(stock, 1) : 999999;
+    const max = outgoing ? Math.max(stock, 1) : LIMITS.count;
     setQty(id, String(Math.min(Math.max(1, now + delta), max)));
   }
 
@@ -177,7 +178,7 @@ export default function BulkMovePage() {
         </div>
         <div className="field">
           <label htmlFor="note">メモ<span className="opt">任意</span></label>
-          <input id="note" value={note} maxLength={200} onChange={(e) => setNote(e.target.value)} />
+          <input id="note" value={note} maxLength={LIMITS.note} onChange={(e) => setNote(e.target.value)} />
         </div>
       </div>
 
@@ -225,7 +226,7 @@ export default function BulkMovePage() {
                     aria-invalid={Boolean(rowErrors[r.productId])}
                     aria-describedby={rowErrors[r.productId] ? `err-${r.productId}` : undefined}
                   />
-                  <button type="button" aria-label={`${p.name}を 1 増やす`} onClick={() => step(r.productId, 1, p.stock)} disabled={n !== null && (outgoing ? n >= p.stock : n >= 999999)}>＋</button>
+                  <button type="button" aria-label={`${p.name}を 1 増やす`} onClick={() => step(r.productId, 1, p.stock)} disabled={n !== null && (outgoing ? n >= p.stock : n >= LIMITS.count)}>＋</button>
                 </div>
                 <button type="button" className="button small ghost bulk-remove" onClick={() => remove(r.productId)} aria-label={`${p.name}をリストから削除`}>削除</button>
                 {rowErrors[r.productId] && <p className="error bulk-error" id={`err-${r.productId}`}>{rowErrors[r.productId]}</p>}

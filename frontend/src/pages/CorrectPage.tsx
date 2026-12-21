@@ -3,7 +3,8 @@
 // 下に「この内容で記録されます」として、足す記録と在庫の変わり方をその場で出す
 import { useState, type FormEvent } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
-import { canCorrect, isOutgoing, KIND_LABEL, MOVE_KIND_LABEL, parseCount, useStore, type FieldErrors, type MoveKind } from '../store';
+import { canCorrect, isOutgoing, KIND_LABEL, MOVE_KIND_LABEL, parseCount, useStore, type FieldErrors, type MoveKind } from '../store';
+import { LIMITS } from '../productLimits';
 
 // '2026-11-12T17:10' → '11月12日 17:10'
 function longDateTime(s: string): string {
@@ -145,7 +146,7 @@ function CorrectForm({ originalId }: { originalId: number }) {
 
         <div className="field">
           <label htmlFor="note">メモ<span className="opt">任意</span></label>
-          <input id="note" value={note} onChange={(e) => setNote(e.target.value)} placeholder="例：日報の見間違い" maxLength={150} />
+          <input id="note" value={note} onChange={(e) => setNote(e.target.value)} placeholder="例：日報の見間違い" maxLength={LIMITS.correctNote} />
           <p className="hint">記録には「訂正：{longDateTime(original.createdAt).replace('月', '/').replace('日', '')} の記録」が自動で付きます。</p>
         </div>
 

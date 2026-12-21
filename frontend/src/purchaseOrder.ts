@@ -1,4 +1,5 @@
-// 発注書の計算（2026-12-13）。画面から切り出し、テストで読めるように JSX なしのファイルにした
+
+import { LIMITS } from './productLimits.ts';// 発注書の計算（2026-12-13）。画面から切り出し、テストで読めるように JSX なしのファイルにした
 // 設計書：docs/superpowers/specs/2026-12-13-purchase-order-design.md
 
 // 発注書に使う商品の項目（store の Product の一部）
@@ -15,8 +16,8 @@ export type OrderSource = {
 };
 
 export const UNREGISTERED_SUPPLIER = '仕入れ先が未登録';
-export const ORDER_QTY_MAX = 99999;
-export const formatQtyError = '数は 1〜99999 の整数で入れてください';
+export const ORDER_QTY_MAX = LIMITS.orderQty;
+export const formatQtyError = `数は 1〜${LIMITS.orderQty} の整数で入れてください`;
 
 // 未発注（販売中・在庫 ≦ 発注点・発注済みの印なし）の商品を、仕入れ先ごとにまとめる
 // 仕入れ先は前後の空白を取って比べる。空は「未登録」にまとめて最後に出す。中は商品コード順
