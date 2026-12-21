@@ -2,13 +2,14 @@
 // 全部か、1つも記録しない（1行でもエラーなら記録しない）
 // 2026-11-28（講師の指摘 4）：全部の商品を並べるのをやめ、探して追加した商品だけにした。確定の前に行を削除できる
 // 2026-12-07（講師の指摘 3 回目）：出荷だけでなく、入荷・破損もまとめて記録できるようにした。1 回は 1 つの種類と 1 つの日付
-import { useRef, useState } from 'react';
+import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { isOutgoing, KIND_REQUIRED_MESSAGE, MOVE_KIND_LABEL, MOVE_KIND_ORDER, parseCount, useStore, type BulkLine, type MoveKind } from '../store';
 import { cheer } from '../components/Illust';
 import { jstDaysAgo, jstToday } from '../jst';
 import { LIMITS } from '../productLimits';
 import { matchesQuery } from '../productSearch';
+import { useSubmitting } from '../useSubmitting';
 
 // 探したときに出す候補の数
 const MAX_CANDIDATES = 10;
@@ -45,9 +46,8 @@ export default function BulkMovePage() {
   const [rowErrors, setRowErrors] = useState<Record<number, string>>({});
   const [message, setMessage] = useState('');
   const [confirmLines, setConfirmLines] = useState<BulkLine[] | null>(null);
-  // 二度押しで二重に記録しない（業務ルール 6 章）
-  const saving = useRef(false);
-  const [busy, setBusy] = useState(false);
+  // 二度押しで二重に記録しない（業務ルール 6 章。#46 で共通のフックにした）
+  const { busy, run } = useSubmitting();
 
   const outgoing = kind !== null && isOutgoing(kind);
   const label = kind ? MOVE_KIND_LABEL[kind] : '';
@@ -112,17 +112,15 @@ export default function BulkMovePage() {
   }
 
   async function save() {
-    if (saving.current || !kind) return;
-    saving.current = true;
-    setBusy(true);
-    const r = await recordBulk(kind, list, note, date);
-    setBusy(false);
+    if (!kind) return;
+    const result = await run(() => recordBulk(kind, list, note, date));
+    if (result.skipped) return;
+    const r = result.value;
     if (!r.ok) {
       // 確かめたあとに在庫が変わったときなど
       setRowErrors(r.rowErrors);
       setMessage(r.message ?? '入力を直してください。記録はしていません。');
       setConfirmLines(null);
-      saving.current = false;
       return;
     }
     navigate('/products', { state: { message: `${r.count} 件の${label}を記録しました（${note.trim() || 'メモなし'}）。${cheer(kind)}` } });

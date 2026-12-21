@@ -1,12 +1,13 @@
 // 入荷・出荷・破損の記録（F4。破損と日付は 2026-12-07 追加）。在庫より多くは出荷できない（R1）。数は 1 以上（R6）
 // 記録したあとも画面に残り、続けて記録できる（R10）。記録は必ず履歴に残る（R3）
 // 2026-11-28：訂正は S8 記録の訂正で行うので、ここの訂正の形はなくした（講師の指摘 3・5）
-import { useRef, useState, type FormEvent } from 'react';
+import { useState, type FormEvent } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { isOutgoing, KIND_REQUIRED_MESSAGE, MOVE_KIND_LABEL, MOVE_KIND_ORDER, parseCount, useStore, type FieldErrors, type MoveKind } from '../store';
 import { jstDaysAgo, jstToday } from '../jst';
 import { cheer, Flash } from '../components/Illust';
 import { LIMITS } from '../productLimits';
+import { useSubmitting } from '../useSubmitting';
 
 // URL の ?product= が変わったら、入力を作り直す
 export default function StockMovePage() {
@@ -17,8 +18,6 @@ export default function StockMovePage() {
 function StockMoveForm({ params }: { params: URLSearchParams }) {
   const { products, recordMovement } = useStore();
   const active = products.filter((p) => p.active);
-  // 二度押しで、空の商品のまま送られないようにする（業務ルール 6 章）
-  const submitting = useRef(false);
 
   const [productId, setProductId] = useState(params.get('product') ?? '');
   // 初めは何も選ばない（まとめて入出荷と同じ。#36）
@@ -31,7 +30,8 @@ function StockMoveForm({ params }: { params: URLSearchParams }) {
   const [message, setMessage] = useState('');
   // 最後に記録した商品（お知らせの［履歴を見る］で、その商品の履歴を開く）
   const [lastProductId, setLastProductId] = useState<number | null>(null);
-  const [saving, setSaving] = useState(false);
+  // 二度押しで二重に記録しない（業務ルール 6 章。#46 で共通のフックにした）
+  const { busy: saving, run } = useSubmitting();
 
   const product = active.find((p) => p.id === Number(productId));
   const q = parseCount(quantity);
@@ -46,18 +46,15 @@ function StockMoveForm({ params }: { params: URLSearchParams }) {
 
   async function handleSubmit(e: FormEvent) {
     e.preventDefault();
-    // API の返事を待つあいだは、次の送信を受け付けない（二度押しで二重に記録しない）
-    if (submitting.current) return;
     if (!kind) {
       setErrors({ kind: KIND_REQUIRED_MESSAGE });
       setMessage('');
       return;
     }
-    submitting.current = true;
-    setSaving(true);
-    const r = await recordMovement(Number(productId), kind, quantity, note, date);
-    submitting.current = false;
-    setSaving(false);
+    // API の返事を待つあいだは、次の送信を受け付けない
+    const result = await run(() => recordMovement(Number(productId), kind, quantity, note, date));
+    if (result.skipped) return;
+    const r = result.value;
     if (!r.ok) {
       setErrors(r.errors);
       setMessage('');

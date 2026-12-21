@@ -5,6 +5,7 @@ import { useState, type FormEvent } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { canCorrect, isOutgoing, KIND_LABEL, MOVE_KIND_LABEL, parseCount, useStore, type FieldErrors, type MoveKind } from '../store';
 import { LIMITS } from '../productLimits';
+import { useSubmitting } from '../useSubmitting';
 
 // '2026-11-12T17:10' → '11月12日 17:10'
 function longDateTime(s: string): string {
@@ -45,7 +46,8 @@ function CorrectForm({ originalId }: { originalId: number }) {
   const [note, setNote] = useState('');
   const [cancelOnly, setCancelOnly] = useState(false);
   const [errors, setErrors] = useState<FieldErrors>({});
-  const [saving, setSaving] = useState(false);
+  // 二度押しで二重に訂正しない（#46 で共通のフックにした）
+  const { busy: saving, run: runOnce } = useSubmitting();
 
   const q = parseCount(quantity);
   const reverseKind: MoveKind = original.kind === 'in' ? 'out' : 'in';
@@ -78,14 +80,13 @@ function CorrectForm({ originalId }: { originalId: number }) {
 
   async function handleSubmit(e: FormEvent) {
     e.preventDefault();
-    if (saving) return;
     if (!cancelOnly && !productId) {
       setErrors({ productId: '正しい商品を選んでください' });
       return;
     }
-    setSaving(true);
-    const r = await correctMovement(original.id, { cancelOnly, productId: Number(productId), kind, quantityText: quantity, note });
-    setSaving(false);
+    const result = await runOnce(() => correctMovement(original.id, { cancelOnly, productId: Number(productId), kind, quantityText: quantity, note }));
+    if (result.skipped) return;
+    const r = result.value;
     if (!r.ok) {
       setErrors(r.errors);
       return;

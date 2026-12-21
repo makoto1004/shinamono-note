@@ -6,6 +6,7 @@ import { Link } from 'react-router-dom';
 import { useStore, type Product } from '../store';
 import { jstToday } from '../jst';
 import { buildOrderMail, formatQtyError, groupBySupplier, parseOrderQty, UNREGISTERED_SUPPLIER, orderBlockReason } from '../purchaseOrder';
+import { useSubmitting } from '../useSubmitting';
 
 const EDITED_RESET = '直した文が元に戻ります。よろしいですか？';
 
@@ -22,7 +23,8 @@ export default function PurchaseOrderPage() {
   const [flash, setFlash] = useState('');
   const [message, setMessage] = useState('');
   const [copyNote, setCopyNote] = useState('');
-  const [saving, setSaving] = useState(false);
+  // 二度押しで二重に発注済みにしない（#46 で共通のフックにした）
+  const { busy: saving, run } = useSubmitting();
 
   const group = groups.find((g) => g.supplier === supplier) ?? groups[0];
   const qtyOf = (p: Product) => qtyText[p.id] ?? (p.usualOrderQty === null ? '' : String(p.usualOrderQty));
@@ -63,11 +65,11 @@ export default function PurchaseOrderPage() {
     let question = `${group.supplier === UNREGISTERED_SUPPLIER ? '仕入れ先が未登録の商品' : group.supplier}の ${checkedItems.length} 件を発注済みにしますか？`;
     if (editedMail !== null) question += '\n\nたのんだ数は上の数の欄の値で記録します。文の中で数を変えたときは、欄も直してください。';
     if (!window.confirm(question)) return;
-    setSaving(true);
     setMessage('');
     setFlash('');
-    const r = await orderProducts(checkedItems.map((p) => ({ id: p.id, qty: parseOrderQty(qtyOf(p))! })));
-    setSaving(false);
+    const result = await run(() => orderProducts(checkedItems.map((p) => ({ id: p.id, qty: parseOrderQty(qtyOf(p))! }))));
+    if (result.skipped) return;
+    const r = result.value;
     if (r.ok) {
       setFlash(`${r.count} 件を発注済みにしました`);
       setEditedMail(null);

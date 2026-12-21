@@ -7,6 +7,7 @@ import { LIMITS, parseCount, useStore, type Product } from '../store';
 import { jstDaysAgo, jstToday } from '../jst';
 import { signedCount as signed, signedYen } from '../signed';
 import { matchesQuery } from '../productSearch';
+import { useSubmitting } from '../useSubmitting';
 
 const LEAVE_MESSAGE = '入れた数は保存されていません。離れますか？';
 const CHANGED_MESSAGE = '在庫が変わりました。もう一度数えてください';
@@ -32,7 +33,8 @@ export default function StocktakePage() {
   const [rowErrors, setRowErrors] = useState<Record<number, string>>({});
   const [message, setMessage] = useState('');
   const [confirming, setConfirming] = useState(false);
-  const [busy, setBusy] = useState(false);
+  // 二度押しで二重に確定しない（#46 で共通のフックにした）
+  const { busy, run } = useSubmitting();
   // 確定できたあとの移動では、確認を出さない
   const done = useRef(false);
 
@@ -93,16 +95,15 @@ export default function StocktakePage() {
   }
 
   async function save() {
-    if (busy) return;
     const { lines } = readLines();
-    setBusy(true);
     setMessage('');
-    const r = await recordStocktake({
+    const result = await run(() => recordStocktake({
       businessDate: date,
       note: stocktakeNote,
       items: lines.map((l) => ({ productId: l.product.id, bookStock: l.book, counted: l.counted, note: notes[l.product.id] ?? '' })),
-    });
-    setBusy(false);
+    }));
+    if (result.skipped) return;
+    const r = result.value;
     if (r.ok) {
       done.current = true;
       navigate(`/stocktakes/${r.id}`, { state: { message: '棚卸しを記録しました' } });
