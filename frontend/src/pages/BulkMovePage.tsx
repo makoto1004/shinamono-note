@@ -4,22 +4,26 @@
 // 2026-12-07（講師の指摘 3 回目）：出荷だけでなく、入荷・破損もまとめて記録できるようにした。1 回は 1 つの種類と 1 つの日付
 import { useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { isOutgoing, MOVE_KIND_LABEL, parseCount, useStore, type BulkLine, type MoveKind } from '../store';
+import { isOutgoing, KIND_REQUIRED_MESSAGE, MOVE_KIND_LABEL, MOVE_KIND_ORDER, parseCount, useStore, type BulkLine, type MoveKind } from '../store';
 import { cheer } from '../components/Illust';
 import { jstDaysAgo, jstToday } from '../jst';
 
 // 探したときに出す候補の数
 const MAX_CANDIDATES = 10;
 
-const KINDS: MoveKind[] = ['out', 'in', 'damage'];
-
 // メモの初めの形の言葉（'11/19 販売分' など）
 const NOTE_WORD: Record<MoveKind, string> = { in: '入荷分', out: '販売分', damage: '破損分' };
 
 // '2026-11-19' → '11/19 販売分'
-function defaultNote(date: string, kind: MoveKind): string {
+function defaultNote(date: string, kind: MoveKind | null): string {
+  if (!kind) return '';
   const [, m, d] = date.split('-');
   return m && d ? `${Number(m)}/${Number(d)} ${NOTE_WORD[kind]}` : '';
+}
+
+// 上に出るエラーの文を見せる（下の［確かめる］を押すと、スマホでは上の文が見えないため。#34・#36）
+function showSummary() {
+  requestAnimationFrame(() => document.querySelector('.error-summary')?.scrollIntoView({ block: 'center' }));
 }
 
 type ListRow = { productId: number; quantityText: string };
@@ -29,10 +33,10 @@ export default function BulkMovePage() {
   const navigate = useNavigate();
   const active = products.filter((p) => p.active).sort((a, b) => a.code.localeCompare(b.code));
 
-  // 初めは、いちばん多い「閉店後に売れた分」の出荷（販売）
-  const [kind, setKind] = useState<MoveKind>('out');
+  // 初めは何も選ばない（入出荷の画面と同じ。慣れで押して反対の記録をしないように。#36）
+  const [kind, setKind] = useState<MoveKind | null>(null);
   const [date, setDate] = useState(jstToday());
-  const [note, setNote] = useState(defaultNote(jstToday(), 'out'));
+  const [note, setNote] = useState('');
   const [query, setQuery] = useState('');
   // 記録するリスト（追加した順）
   const [list, setList] = useState<ListRow[]>([]);
@@ -43,8 +47,8 @@ export default function BulkMovePage() {
   const saving = useRef(false);
   const [busy, setBusy] = useState(false);
 
-  const outgoing = isOutgoing(kind);
-  const label = MOVE_KIND_LABEL[kind];
+  const outgoing = kind !== null && isOutgoing(kind);
+  const label = kind ? MOVE_KIND_LABEL[kind] : '';
   const q = query.trim().toLowerCase();
   // 探す欄が空のときは候補を出さない（商品が多いお店でも長くならないように）
   const candidates = q ? active.filter((p) => p.name.toLowerCase().includes(q) || p.code.toLowerCase().includes(q)).slice(0, MAX_CANDIDATES) : [];
@@ -88,10 +92,16 @@ export default function BulkMovePage() {
   }
 
   function check() {
+    if (!kind) {
+      setMessage(`${KIND_REQUIRED_MESSAGE}。`);
+      showSummary();
+      return;
+    }
     const r = validateBulk(kind, list);
     if (!r.ok) {
       setRowErrors(r.rowErrors);
       setMessage(r.message ?? '入力を直してください。記録はしていません。');
+      showSummary();
       return;
     }
     setRowErrors({});
@@ -100,7 +110,7 @@ export default function BulkMovePage() {
   }
 
   async function save() {
-    if (saving.current) return;
+    if (saving.current || !kind) return;
     saving.current = true;
     setBusy(true);
     const r = await recordBulk(kind, list, note, date);
@@ -150,7 +160,7 @@ export default function BulkMovePage() {
       <fieldset className="field">
         <legend>種類<span className="req">必須</span></legend>
         <div className="segmented">
-          {KINDS.map((k) => (
+          {MOVE_KIND_ORDER.map((k) => (
             <button key={k} type="button" aria-pressed={kind === k} className={kind === k ? (isOutgoing(k) ? 'on out' : 'on') : ''} onClick={() => changeKind(k)}>
               {MOVE_KIND_LABEL[k]}
             </button>
@@ -161,7 +171,7 @@ export default function BulkMovePage() {
 
       <div className="bulk-head">
         <div className="field">
-          <label htmlFor="date">日付</label>
+          <label htmlFor="date">日付<span className="req">必須</span></label>
           <input id="date" type="date" value={date} min={jstDaysAgo(31)} max={jstToday()} onChange={(e) => changeDate(e.target.value)} aria-describedby="date-hint" />
           <p className="hint" id="date-hint">実際に入荷・出荷した日。売上・粗利はこの日の月で数えます</p>
         </div>

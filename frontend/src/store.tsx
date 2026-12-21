@@ -38,6 +38,10 @@ export type MovementKind = 'initial' | 'in' | 'out' | 'damage' | 'count';
 // 入出荷の画面で選べる種類：入荷・出荷（販売）・破損（2026-12-07 に破損を追加）
 export type MoveKind = 'in' | 'out' | 'damage';
 // 在庫が減る種類か（出荷・破損）
+// 種類のボタンの並び（入出荷とまとめて入出荷でそろえる。#36）
+export const MOVE_KIND_ORDER: readonly MoveKind[] = ['in', 'out', 'damage'];
+// 種類は最初は選ばれていない（慣れで押して反対の記録をしないように。#36）。選ばずに進んだときの文
+export const KIND_REQUIRED_MESSAGE = '入荷・出荷（販売）・破損のどれかを選んでください';
 export function isOutgoing(kind: MoveKind): boolean {
   return kind === 'out' || kind === 'damage';
 }
@@ -177,6 +181,7 @@ const FIELD_NAME: Record<string, keyof FieldErrors> = {
   supplier: 'supplier',
   cost_price: 'costPrice',
   sale_price: 'salePrice',
+  usual_order_qty: 'usualOrderQty',
   icon: 'icon',
   quantity: 'quantity',
   product_id: 'productId',

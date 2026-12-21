@@ -3,7 +3,7 @@
 // 2026-11-28：訂正は S8 記録の訂正で行うので、ここの訂正の形はなくした（講師の指摘 3・5）
 import { useRef, useState, type FormEvent } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
-import { isOutgoing, MOVE_KIND_LABEL, parseCount, useStore, type FieldErrors, type MoveKind } from '../store';
+import { isOutgoing, KIND_REQUIRED_MESSAGE, MOVE_KIND_LABEL, MOVE_KIND_ORDER, parseCount, useStore, type FieldErrors, type MoveKind } from '../store';
 import { jstDaysAgo, jstToday } from '../jst';
 import { cheer, Flash } from '../components/Illust';
 
@@ -20,7 +20,8 @@ function StockMoveForm({ params }: { params: URLSearchParams }) {
   const submitting = useRef(false);
 
   const [productId, setProductId] = useState(params.get('product') ?? '');
-  const [kind, setKind] = useState<MoveKind>('in');
+  // 初めは何も選ばない（まとめて入出荷と同じ。#36）
+  const [kind, setKind] = useState<MoveKind | null>(null);
   // 実際に入出荷した日（初めは今日）。今日から 31 日前まで（2026-12-07）
   const [date, setDate] = useState(jstToday());
   const [quantity, setQuantity] = useState('1');
@@ -33,9 +34,9 @@ function StockMoveForm({ params }: { params: URLSearchParams }) {
 
   const product = active.find((p) => p.id === Number(productId));
   const q = parseCount(quantity);
-  const after = product && q !== null ? (isOutgoing(kind) ? product.stock - q : product.stock + q) : null;
+  const after = kind && product && q !== null ? (isOutgoing(kind) ? product.stock - q : product.stock + q) : null;
   // 出荷・破損では、在庫の数より上に［＋］で増やせない
-  const plusDisabled = isOutgoing(kind) && product !== undefined && q !== null && q >= product.stock;
+  const plusDisabled = kind !== null && isOutgoing(kind) && product !== undefined && q !== null && q >= product.stock;
 
   function step(delta: number) {
     const next = Math.max(1, (q ?? 0) + delta);
@@ -46,6 +47,11 @@ function StockMoveForm({ params }: { params: URLSearchParams }) {
     e.preventDefault();
     // API の返事を待つあいだは、次の送信を受け付けない（二度押しで二重に記録しない）
     if (submitting.current) return;
+    if (!kind) {
+      setErrors({ kind: KIND_REQUIRED_MESSAGE });
+      setMessage('');
+      return;
+    }
     submitting.current = true;
     setSaving(true);
     const r = await recordMovement(Number(productId), kind, quantity, note, date);
@@ -97,19 +103,16 @@ function StockMoveForm({ params }: { params: URLSearchParams }) {
           {errors.productId && <p className="error" id="product-error">{errors.productId}</p>}
         </div>
 
-        <fieldset className="field">
+        <fieldset className={`field ${errors.kind ? 'has-error' : ''}`} aria-describedby={errors.kind ? 'kind-error' : undefined}>
           <legend>種類<span className="req">必須</span></legend>
           <div className="segmented">
-            <button type="button" aria-pressed={kind === 'in'} className={kind === 'in' ? 'on' : ''} onClick={() => setKind('in')}>
-              入荷（増やす）
-            </button>
-            <button type="button" aria-pressed={kind === 'out'} className={kind === 'out' ? 'on out' : ''} onClick={() => setKind('out')}>
-              出荷（販売）
-            </button>
-            <button type="button" aria-pressed={kind === 'damage'} className={kind === 'damage' ? 'on out' : ''} onClick={() => setKind('damage')}>
-              破損
-            </button>
+            {MOVE_KIND_ORDER.map((k) => (
+              <button key={k} type="button" aria-pressed={kind === k} className={kind === k ? (isOutgoing(k) ? 'on out' : 'on') : ''} onClick={() => { setKind(k); setErrors({ ...errors, kind: undefined }); }}>
+                {MOVE_KIND_LABEL[k]}
+              </button>
+            ))}
           </div>
+          {errors.kind && <p className="error" id="kind-error">{errors.kind}</p>}
           {kind === 'damage' && <p className="hint">在庫は減りますが、売上には入りません。試食・自分で使った分もここで記録し、メモに理由を書いてください。</p>}
         </fieldset>
 

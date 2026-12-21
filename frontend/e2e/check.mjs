@@ -60,8 +60,11 @@ try {
 
   // 2. CF-002（入荷待ち）を 5 個入荷 → 印が外れる（R9）。履歴に残ることと［履歴を見る］（講師の指摘 3）
   await go(page, '/moves/new?product=2');
+  // 種類は最初は選ばれていない（#36）。選ばずに記録すると、種類の欄にエラー
+  await page.getByRole('button', { name: '記録する', exact: true }).click();
+  check('種類を選ばないと「どれかを選んでください」（入出荷）', await page.getByText('入荷・出荷（販売）・破損のどれかを選んでください').isVisible());
   check('「記録は履歴に残ります」と出る', await page.getByText('記録は履歴に残ります').isVisible());
-  await page.getByRole('button', { name: /入荷（増やす）/ }).click();
+  await page.getByRole('button', { name: '入荷', exact: true }).click();
   await page.locator('#quantity').fill('5');
   await page.getByRole('button', { name: '記録する' }).click();
   const flash = await page.locator('.flash').innerText();
@@ -84,6 +87,10 @@ try {
   await go(page, '/moves/bulk');
   check('探す前は商品が並ばない', (await page.locator('.bulk-candidate').count()) === 0);
   await page.getByRole('button', { name: '確かめる' }).click();
+  check('種類を選ばないと「どれかを選んでください」（まとめて）', await page.getByText('入荷・出荷（販売）・破損のどれかを選んでください').isVisible());
+  check('まとめての種類のボタンの並びが入出荷と同じ', (await page.locator('.segmented button').allInnerTexts()).join('/') === '入荷/出荷（販売）/破損');
+  await page.getByRole('button', { name: '出荷（販売）', exact: true }).click();
+  await page.getByRole('button', { name: '確かめる' }).click();
   check('リストが空なら「記録する商品を追加してください」', await page.getByText('記録する商品を追加してください').isVisible());
   await addBulk(page, 'ブレンド', 'CF-001', 3);
   check('追加した商品は「追加済み」', await page.locator('.bulk-candidate', { hasText: 'CF-001' }).getByRole('button', { name: /追加済み/ }).isDisabled());
@@ -98,6 +105,7 @@ try {
 
   // 5. S7：2 行を記録 → 一覧にお知らせ、在庫が減る
   await go(page, '/moves/bulk');
+  await page.getByRole('button', { name: '出荷（販売）', exact: true }).click();
   await addBulk(page, 'CF-001', 'CF-001', 3);
   await addBulk(page, 'TE-010', 'TE-010', 2);
   await page.getByRole('button', { name: '確かめる' }).click();
@@ -174,7 +182,7 @@ try {
   const ydayIso = new Intl.DateTimeFormat('sv-SE', { timeZone: 'Asia/Tokyo', year: 'numeric', month: '2-digit', day: '2-digit' }).format(yday);
   const [, ym, yd] = ydayIso.split('-').map(Number);
   await go(page, '/moves/new?product=3');
-  await page.getByRole('button', { name: /入荷（増やす）/ }).click();
+  await page.getByRole('button', { name: '入荷', exact: true }).click();
   await page.locator('#move-date').fill(ydayIso);
   await page.locator('#quantity').fill('1');
   await page.getByRole('button', { name: '記録する' }).click();
@@ -221,7 +229,7 @@ try {
 
   // 6b3. 入荷のあと少し売れても、入荷の数を直せる（点検の指摘 2）。TE-010 に入荷 10 → 出荷 3 → 入荷を 8 に直す
   await go(page, '/moves/new?product=3');
-  await page.getByRole('button', { name: /入荷（増やす）/ }).click();
+  await page.getByRole('button', { name: '入荷', exact: true }).click();
   await page.locator('#quantity').fill('10');
   await page.getByRole('button', { name: '記録する' }).click();
   await page.locator('.flash').waitFor();
@@ -269,7 +277,7 @@ try {
 
   // 6d. ［記録する］の二度押しで「保存はしていません」が出ない
   await go(page, '/moves/new?product=1');
-  await page.getByRole('button', { name: /入荷（増やす）/ }).click();
+  await page.getByRole('button', { name: '入荷', exact: true }).click();
   await page.getByRole('button', { name: '記録する' }).dblclick();
   await page.locator('.flash, [role="status"]').first().waitFor().catch(() => {});
   check('二度押しでエラーが出ない', (await page.locator('.error-summary').count()) === 0);
