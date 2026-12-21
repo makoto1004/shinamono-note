@@ -5,7 +5,7 @@ import { useRef, useState, type FormEvent } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { isOutgoing, KIND_REQUIRED_MESSAGE, MOVE_KIND_LABEL, MOVE_KIND_ORDER, parseCount, useStore, type FieldErrors, type MoveKind } from '../store';
 import { jstDaysAgo, jstToday } from '../jst';
-import { cheer, Flash } from '../components/Illust';
+import { cheer, Flash } from '../components/Illust';
 import { LIMITS } from '../productLimits';
 
 // URL の ?product= が変わったら、入力を作り直す

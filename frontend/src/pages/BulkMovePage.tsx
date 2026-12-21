@@ -6,7 +6,7 @@ import { useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { isOutgoing, KIND_REQUIRED_MESSAGE, MOVE_KIND_LABEL, MOVE_KIND_ORDER, parseCount, useStore, type BulkLine, type MoveKind } from '../store';
 import { cheer } from '../components/Illust';
-import { jstDaysAgo, jstToday } from '../jst';
+import { jstDaysAgo, jstToday } from '../jst';
 import { LIMITS } from '../productLimits';
 
 // 探したときに出す候補の数

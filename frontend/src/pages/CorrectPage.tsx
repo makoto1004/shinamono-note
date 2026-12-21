@@ -3,7 +3,7 @@
 // 下に「この内容で記録されます」として、足す記録と在庫の変わり方をその場で出す
 import { useState, type FormEvent } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
-import { canCorrect, isOutgoing, KIND_LABEL, MOVE_KIND_LABEL, parseCount, useStore, type FieldErrors, type MoveKind } from '../store';
+import { canCorrect, isOutgoing, KIND_LABEL, MOVE_KIND_LABEL, parseCount, useStore, type FieldErrors, type MoveKind } from '../store';
 import { LIMITS } from '../productLimits';
 
 // '2026-11-12T17:10' → '11月12日 17:10'
