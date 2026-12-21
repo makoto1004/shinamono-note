@@ -67,7 +67,8 @@ function CorrectForm({ originalId }: { originalId: number }) {
     });
   };
   let preview = run(steps);
-  if (preview.some((p) => p.after < 0) && steps.length === 2) preview = run([steps[1], steps[0]]);  const negative = preview.find((p) => p.after < 0);
+  if (preview.some((p) => p.after < 0) && steps.length === 2) preview = run([steps[1], steps[0]]);
+  const negative = preview.find((p) => p.after < 0);
   const noChange = !cancelOnly && Number(productId) === original.productId && kind === original.kind && q === original.quantity;
 
   function step(delta: number) {
@@ -158,7 +159,8 @@ function CorrectForm({ originalId }: { originalId: number }) {
             ))}
           </ul>
           {negative && <p className="error">{nameOf(negative.productId)} の在庫が足りないため訂正できません。</p>}
-          {noChange && <p className="error">直す所がありません。商品・種類・数のどれかを変えてください。</p>}
+          {/* 開いたばかりで、まだ何も変えていないのは「まちがい」ではないので、赤字ではなく案内にする（#37） */}
+          {noChange && <p className="hint">商品・種類・数のどれかを変えるか、「取り消すだけ」を選ぶと記録できます。</p>}
         </div>
 
         <div className="form-actions stack">

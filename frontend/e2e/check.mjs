@@ -204,6 +204,7 @@ try {
   await go(page, '/history?product=4'); // GD-101：11/11 に 5 個出荷（在庫 0）
   await page.getByRole('link', { name: '訂正' }).first().click();
   check('訂正の画面が開く', page.url().endsWith('/history/7/correct'));
+  check('開いただけでは赤字のエラーが出ない（#37）', (await page.locator('form .error').count()) === 0 && await page.getByText('どれかを変えるか、「取り消すだけ」を選ぶと記録できます').isVisible());
   check('正しい内容の数の初めはもとと同じ 5', (await page.locator('#quantity').inputValue()) === '5');
   check('もとと同じなら［訂正する］が押せない', await page.getByRole('button', { name: '訂正する' }).isDisabled());
   await page.locator('#quantity').fill('3');
