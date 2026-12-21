@@ -1,5 +1,5 @@
 // 商品一覧（F1・F8）。未発注・入荷待ちが目に入るようにする（R4・R9）
-import { useState, type MouseEvent } from 'react';
+import { useEffect, useState, type MouseEvent } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { isOutOfStock, orderState, stockValue, useStore, yen, type OrderState, type Product } from '../store';
 import { EmptyState } from '../components/Illust';
@@ -40,6 +40,13 @@ export default function ProductListPage() {
   const [query, setQuery] = useState('');
   const [tab, setTab] = useState<Tab>('all');
   const [showEnded, setShowEnded] = useState(false);
+  // 発注済みにした・取り消したときの知らせ（商品が一覧の別の場所へ移るので、何が起きたかを伝える。#39）
+  const [notice, setNotice] = useState('');
+  useEffect(() => {
+    if (!notice) return;
+    const timer = window.setTimeout(() => setNotice(''), 6000);
+    return () => window.clearTimeout(timer);
+  }, [notice]);
 
   const active = products.filter((p) => p.active);
   const unordered = active.filter((p) => orderState(p) === 'unordered').length;
@@ -72,7 +79,11 @@ export default function ProductListPage() {
   // 発注済みにする・発注を取り消す。できなかったら理由を出す
   async function changeOrdered(p: Product, on: boolean) {
     const err = await setOrdered(p.id, on);
-    if (err) window.alert(err);
+    if (err) {
+      window.alert(err);
+      return;
+    }
+    setNotice(on ? `「${p.name}」を発注済みにしました。「入荷待ち」に入っています` : `「${p.name}」の発注を取り消しました。「未発注」に戻りました`);
   }
   // 発注を取り消す（R9。2026-11-28 に「印を外す」から名前を変えた）
   function cancelOrder(p: Product) {
@@ -81,6 +92,7 @@ export default function ProductListPage() {
 
   return (
     <section>
+      {notice && <p className="toast" role="status">{notice}</p>}
       <div className="page-head">
         <h1>商品一覧</h1>
         <Link to="/products/new" className="button primary">商品を登録</Link>

@@ -136,6 +136,7 @@ try {
 
   // 5c. S7 でまとめて入荷（講師の指摘 3 回目 ⑤）：追加・削除して記録 → 在庫が増え、入荷待ちの印が外れる
   await page.locator('.product', { hasText: 'GD-102' }).getByRole('button', { name: '発注済みにする' }).click();
+  check('発注済みにすると下に知らせが出る（#39）', await page.locator('.toast').filter({ hasText: '発注済みにしました' }).isVisible());
   await page.locator('.product', { hasText: 'GD-102' }).locator('.badge.waiting').waitFor();
   await go(page, '/moves/bulk');
   await page.getByRole('button', { name: '入荷', exact: true }).click();
