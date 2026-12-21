@@ -61,3 +61,11 @@ export function buildOrderMail(input: { supplier: string; lines: { name: string;
     input.shopName,
   ].join('\n');
 }
+
+// コピー・印刷・発注済みにするを止める理由。止めなくてよければ null（#38）
+// checkedCount＝☑ を入れた商品の数、badCount＝そのうち数が空・まちがいの商品の数
+export function orderBlockReason(checkedCount: number, badCount: number): string | null {
+  if (checkedCount === 0) return '発注する商品に ☑ を入れてください';
+  if (badCount > 0) return '数が入っていない商品があります。数を入れるか、☑ を外してください';
+  return null;
+}

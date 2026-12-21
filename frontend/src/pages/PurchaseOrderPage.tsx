@@ -5,7 +5,7 @@ import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useStore, type Product } from '../store';
 import { jstToday } from '../jst';
-import { buildOrderMail, formatQtyError, groupBySupplier, parseOrderQty, UNREGISTERED_SUPPLIER } from '../purchaseOrder';
+import { buildOrderMail, formatQtyError, groupBySupplier, parseOrderQty, UNREGISTERED_SUPPLIER, orderBlockReason } from '../purchaseOrder';
 
 const EDITED_RESET = '直した文が元に戻ります。よろしいですか？';
 
@@ -38,6 +38,8 @@ export default function PurchaseOrderPage() {
       })
     : '';
   const mail = editedMail ?? generated;
+  // 品物のない・数の欠けた発注を出さないよう、コピー・印刷・発注済みにするを止める理由（#38）
+  const blockReason = orderBlockReason(checkedItems.length, badIds.size);
 
   // ☑・数・仕入れ先を変える前に、手で直した文があれば確かめる（直した文は作り直しで消える）
   function beforeChange(): boolean {
@@ -147,17 +149,18 @@ export default function PurchaseOrderPage() {
           </div>
 
           <div className="form-actions po-actions no-print">
-            <button type="button" className="button" onClick={() => void copyMail()}>コピーする</button>
-            <button type="button" className="button ghost" onClick={() => window.print()}>印刷する</button>
+            <button type="button" className="button" disabled={blockReason !== null} aria-describedby={blockReason ? 'po-block' : undefined} onClick={() => void copyMail()}>コピーする</button>
+            <button type="button" className="button ghost" disabled={blockReason !== null} aria-describedby={blockReason ? 'po-block' : undefined} onClick={() => window.print()}>印刷する</button>
             <button
               type="button"
               className="button primary"
-              disabled={saving || checkedItems.length === 0 || badIds.size > 0}
+              disabled={saving || blockReason !== null}
               onClick={() => void markOrdered()}
             >
               {saving ? '保存しています…' : '選んだ商品を発注済みにする'}
             </button>
           </div>
+          {blockReason && <p className="hint no-print" id="po-block">{blockReason}</p>}
           {copyNote && <p className="hint no-print" role="status">{copyNote}</p>}
 
           {/* 印刷のときだけ出す発注書 */}

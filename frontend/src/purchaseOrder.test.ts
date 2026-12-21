@@ -1,7 +1,7 @@
 // 発注書の計算（仕入れ先のまとめ方・数の読み取り・メールの文）のテスト（2026-12-13）
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { buildOrderMail, groupBySupplier, parseOrderQty, UNREGISTERED_SUPPLIER, type OrderSource } from './purchaseOrder.ts';
+import { buildOrderMail, groupBySupplier, orderBlockReason, parseOrderQty, UNREGISTERED_SUPPLIER, type OrderSource } from './purchaseOrder.ts';
 
 let nextId = 1;
 function item(over: Partial<OrderSource>): OrderSource {
@@ -71,4 +71,17 @@ test('メールの文は決まった形で作る', () => {
 test('未登録の仕入れ先は宛名を「（仕入れ先）」にする', () => {
   const text = buildOrderMail({ supplier: UNREGISTERED_SUPPLIER, lines: [{ name: '豆', code: 'A', qty: 1 }], shopName: 'テストのお店' });
   assert.equal(text.split('\n')[0], '（仕入れ先） 御中');
+});
+
+// コピー・印刷・発注済みにするを止める理由（#38。品物のない発注メールを送らないように）
+test('☑ の商品が 1 つもないときは止める', () => {
+  assert.equal(orderBlockReason(0, 0), '発注する商品に ☑ を入れてください');
+});
+
+test('数が空・まちがいの商品があるときは止める', () => {
+  assert.equal(orderBlockReason(3, 1), '数が入っていない商品があります。数を入れるか、☑ を外してください');
+});
+
+test('☑ があり、数がそろっていれば止めない', () => {
+  assert.equal(orderBlockReason(2, 0), null);
 });
