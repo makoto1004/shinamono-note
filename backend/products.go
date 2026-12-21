@@ -37,11 +37,11 @@ type productJSON struct {
 	// 発注を取り消した日時（R9。2026-11-28 追加）
 	OrderCanceledAt *time.Time `json:"order_canceled_at"`
 	// いつもの発注数・たのんだ数（2026-12-13 追加。発注書）。null は未登録・数の記録なし
-	UsualOrderQty *int `json:"usual_order_qty"`
-	OrderedQty    *int `json:"ordered_qty"`
-	OrderState      string     `json:"order_state"`
-	CreatedAt       time.Time  `json:"created_at"`
-	UpdatedAt       time.Time  `json:"updated_at"`
+	UsualOrderQty *int      `json:"usual_order_qty"`
+	OrderedQty    *int      `json:"ordered_qty"`
+	OrderState    string    `json:"order_state"`
+	CreatedAt     time.Time `json:"created_at"`
+	UpdatedAt     time.Time `json:"updated_at"`
 }
 
 type productSummary struct {
@@ -215,15 +215,15 @@ func escapeLike(s string) string {
 
 // 登録で受け取る内容。送られなかった項目を見分けるため、ポインタにする
 type productCreate struct {
-	Code         *string `json:"code"`
-	Name         *string `json:"name"`
-	InitialStock *int    `json:"initial_stock"`
-	ReorderPoint *int    `json:"reorder_point"`
-	Supplier     *string `json:"supplier"`
-	CostPrice    *int    `json:"cost_price"`
-	SalePrice    *int    `json:"sale_price"`
-	Icon         *string `json:"icon"`
-	UsualOrderQty *int   `json:"usual_order_qty"` // いつもの発注数（任意。2026-12-13）
+	Code          *string `json:"code"`
+	Name          *string `json:"name"`
+	InitialStock  *int    `json:"initial_stock"`
+	ReorderPoint  *int    `json:"reorder_point"`
+	Supplier      *string `json:"supplier"`
+	CostPrice     *int    `json:"cost_price"`
+	SalePrice     *int    `json:"sale_price"`
+	Icon          *string `json:"icon"`
+	UsualOrderQty *int    `json:"usual_order_qty"` // いつもの発注数（任意。2026-12-13）
 }
 
 // 文字の項目を確かめる。前後の空白を取り、空・長すぎるときは f に理由を入れる
