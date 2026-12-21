@@ -20,8 +20,8 @@ type orderBulkCreate struct {
 
 func (in *orderBulkCreate) validate() map[string]string {
 	f := map[string]string{}
-	if len(in.Items) == 0 || len(in.Items) > 200 {
-		f["items"] = "発注済みにする商品を 1 件から 200 件まで選んでください"
+	if len(in.Items) == 0 || len(in.Items) > maxOrderBulkItems {
+		f["items"] = "発注済みにする商品を 1 件から " + itoa(maxOrderBulkItems) + " 件まで選んでください"
 		return f
 	}
 	seen := map[int64]bool{}
@@ -34,7 +34,7 @@ func (in *orderBulkCreate) validate() map[string]string {
 			f[key] = "同じ商品が 2 回入っています"
 		default:
 			seen[*it.ID] = true
-			checkInt(f, key, it.Qty, "数", 1, 99999, true)
+			checkInt(f, key, it.Qty, "数", 1, maxOrderQty, true)
 		}
 	}
 	return f

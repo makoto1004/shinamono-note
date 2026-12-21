@@ -15,8 +15,6 @@ import (
 	"time"
 )
 
-const stocktakeMaxItems = 2000
-
 type stocktakeItemIn struct {
 	ProductID *int64  `json:"product_id"`
 	BookStock *int    `json:"book_stock"`
@@ -61,7 +59,7 @@ type stocktakeJSON struct {
 
 func (in *stocktakeCreate) validate() map[string]string {
 	f := map[string]string{}
-	checkText(f, "note", in.Note, "メモ", 200, false)
+	checkText(f, "note", in.Note, "メモ", maxNoteLen, false)
 	in.Note = emptyToNil(in.Note)
 	in.BusinessDate = emptyToNil(in.BusinessDate)
 	checkBusinessDate(f, "business_date", in.BusinessDate)
@@ -84,9 +82,9 @@ func (in *stocktakeCreate) validate() map[string]string {
 			f[key+".product_id"] = "同じ商品が 2 回入っています"
 		}
 		seen[*it.ProductID] = true
-		checkInt(f, key+".book_stock", it.BookStock, "帳簿の数", 0, 999999, true)
-		checkInt(f, key+".counted", it.Counted, "数えた数", 0, 999999, true)
-		checkText(f, key+".note", it.Note, "原因のメモ", 100, false)
+		checkInt(f, key+".book_stock", it.BookStock, "帳簿の数", 0, maxQuantity, true)
+		checkInt(f, key+".counted", it.Counted, "数えた数", 0, maxQuantity, true)
+		checkText(f, key+".note", it.Note, "原因のメモ", maxCountNoteLen, false)
 		in.Items[i].Note = emptyToNil(it.Note)
 	}
 	return f

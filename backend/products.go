@@ -126,8 +126,8 @@ func (h *productHandler) list(w http.ResponseWriter, r *http.Request) {
 	query := r.URL.Query()
 	fields := map[string]string{}
 	q := strings.TrimSpace(query.Get("q"))
-	if utf8.RuneCountInString(q) > 100 {
-		fields["q"] = "検索の言葉は 100 文字までにしてください"
+	if utf8.RuneCountInString(q) > maxSearchLen {
+		fields["q"] = "検索の言葉は " + itoa(maxSearchLen) + " 文字までにしてください"
 	}
 	lowOnly, ok := parseBool(query.Get("low_only"))
 	if !ok {
@@ -264,14 +264,14 @@ func emptyToNil(v *string) *string {
 // 入力を確かめ、前後の空白を取る。だめな項目には理由を入れて返す
 func (in *productCreate) validate() map[string]string {
 	f := map[string]string{}
-	checkText(f, "code", in.Code, "商品コード", 32, true)
-	checkText(f, "name", in.Name, "商品名", 100, true)
-	checkInt(f, "initial_stock", in.InitialStock, "最初の在庫数", 0, 999999, true)
-	checkInt(f, "reorder_point", in.ReorderPoint, "発注点", 0, 999999, true)
-	checkText(f, "supplier", in.Supplier, "仕入れ先", 100, false)
-	checkInt(f, "cost_price", in.CostPrice, "仕入れ価格", 0, 9999999, false)
-	checkInt(f, "sale_price", in.SalePrice, "売値", 0, 9999999, false)
-	checkInt(f, "usual_order_qty", in.UsualOrderQty, "いつもの発注数", 1, 99999, false)
+	checkText(f, "code", in.Code, "商品コード", maxCodeLen, true)
+	checkText(f, "name", in.Name, "商品名", maxNameLen, true)
+	checkInt(f, "initial_stock", in.InitialStock, "最初の在庫数", 0, maxQuantity, true)
+	checkInt(f, "reorder_point", in.ReorderPoint, "発注点", 0, maxQuantity, true)
+	checkText(f, "supplier", in.Supplier, "仕入れ先", maxSupplierLen, false)
+	checkInt(f, "cost_price", in.CostPrice, "仕入れ価格", 0, maxPrice, false)
+	checkInt(f, "sale_price", in.SalePrice, "売値", 0, maxPrice, false)
+	checkInt(f, "usual_order_qty", in.UsualOrderQty, "いつもの発注数", 1, maxOrderQty, false)
 	in.Supplier = emptyToNil(in.Supplier)
 	in.Icon = checkIcon(f, in.Icon)
 	return f
