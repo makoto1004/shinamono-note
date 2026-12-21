@@ -27,10 +27,7 @@ export default function Layout() {
             <NavLink to="/orders">発注書</NavLink>
             <NavLink to="/stocktake">棚卸し</NavLink>
           </nav>
-          {/* 店舗 IT 管理アプリへのリンク（ログインは Cognito で共通）。試作品では行き先がまだないので押せない */}
-          <a className="link-button" aria-disabled="true" title="試作品では移れません" onClick={(e) => e.preventDefault()} href="#">
-            機器・障害へ
-          </a>
+          {/* 店舗 IT 管理アプリへのリンク（機器・障害へ）は、行き先ができるまで出さない（押しても動かないリンクは迷うため。#40） */}
           <button type="button" className="link-button" onClick={() => { logout(); if (devMode) navigate('/'); }}>
             ログアウト
           </button>
@@ -61,7 +58,7 @@ export default function Layout() {
         )}
       </main>
       <footer className="app-footer">
-        {devMode ? 'データはこのパソコンのデータベースに保存されます（ログインは仮。AWS Cognito はこれから）。' : 'データはお店のデータベースに保存されます。'}
+        {devMode ? 'データはこのパソコンのデータベースに保存されます（開発用：ログインは押すだけ）。' : 'データはお店のデータベースに保存されます。'}
       </footer>
     </div>
   );

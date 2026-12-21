@@ -4,6 +4,8 @@
 import { useState, type FormEvent } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { canCorrect, isOutgoing, KIND_LABEL, MOVE_KIND_LABEL, parseCount, useStore, type FieldErrors, type MoveKind } from '../store';
+import { LIMITS } from '../productLimits';
+import { useSubmitting } from '../useSubmitting';
 
 // '2026-11-12T17:10' → '11月12日 17:10'
 function longDateTime(s: string): string {
@@ -44,7 +46,8 @@ function CorrectForm({ originalId }: { originalId: number }) {
   const [note, setNote] = useState('');
   const [cancelOnly, setCancelOnly] = useState(false);
   const [errors, setErrors] = useState<FieldErrors>({});
-  const [saving, setSaving] = useState(false);
+  // 二度押しで二重に訂正しない（#46 で共通のフックにした）
+  const { busy: saving, run: runOnce } = useSubmitting();
 
   const q = parseCount(quantity);
   const reverseKind: MoveKind = original.kind === 'in' ? 'out' : 'in';
@@ -67,7 +70,8 @@ function CorrectForm({ originalId }: { originalId: number }) {
     });
   };
   let preview = run(steps);
-  if (preview.some((p) => p.after < 0) && steps.length === 2) preview = run([steps[1], steps[0]]);  const negative = preview.find((p) => p.after < 0);
+  if (preview.some((p) => p.after < 0) && steps.length === 2) preview = run([steps[1], steps[0]]);
+  const negative = preview.find((p) => p.after < 0);
   const noChange = !cancelOnly && Number(productId) === original.productId && kind === original.kind && q === original.quantity;
 
   function step(delta: number) {
@@ -76,14 +80,13 @@ function CorrectForm({ originalId }: { originalId: number }) {
 
   async function handleSubmit(e: FormEvent) {
     e.preventDefault();
-    if (saving) return;
     if (!cancelOnly && !productId) {
       setErrors({ productId: '正しい商品を選んでください' });
       return;
     }
-    setSaving(true);
-    const r = await correctMovement(original.id, { cancelOnly, productId: Number(productId), kind, quantityText: quantity, note });
-    setSaving(false);
+    const result = await runOnce(() => correctMovement(original.id, { cancelOnly, productId: Number(productId), kind, quantityText: quantity, note }));
+    if (result.skipped) return;
+    const r = result.value;
     if (!r.ok) {
       setErrors(r.errors);
       return;
@@ -144,7 +147,7 @@ function CorrectForm({ originalId }: { originalId: number }) {
 
         <div className="field">
           <label htmlFor="note">メモ<span className="opt">任意</span></label>
-          <input id="note" value={note} onChange={(e) => setNote(e.target.value)} placeholder="例：日報の見間違い" maxLength={150} />
+          <input id="note" value={note} onChange={(e) => setNote(e.target.value)} placeholder="例：日報の見間違い" maxLength={LIMITS.correctNote} />
           <p className="hint">記録には「訂正：{longDateTime(original.createdAt).replace('月', '/').replace('日', '')} の記録」が自動で付きます。</p>
         </div>
 
@@ -158,7 +161,8 @@ function CorrectForm({ originalId }: { originalId: number }) {
             ))}
           </ul>
           {negative && <p className="error">{nameOf(negative.productId)} の在庫が足りないため訂正できません。</p>}
-          {noChange && <p className="error">直す所がありません。商品・種類・数のどれかを変えてください。</p>}
+          {/* 開いたばかりで、まだ何も変えていないのは「まちがい」ではないので、赤字ではなく案内にする（#37） */}
+          {noChange && <p className="hint">商品・種類・数のどれかを変えるか、「取り消すだけ」を選ぶと記録できます。</p>}
         </div>
 
         <div className="form-actions stack">

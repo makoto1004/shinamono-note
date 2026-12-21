@@ -4,18 +4,13 @@
 import { useEffect, useRef, useState } from 'react';
 import { Link, useBlocker, useNavigate } from 'react-router-dom';
 import { LIMITS, parseCount, useStore, type Product } from '../store';
-import { jstToday } from '../jst';
+import { jstDaysAgo, jstToday } from '../jst';
 import { signedCount as signed, signedYen } from '../signed';
+import { matchesQuery } from '../productSearch';
+import { useSubmitting } from '../useSubmitting';
 
 const LEAVE_MESSAGE = '入れた数は保存されていません。離れますか？';
 const CHANGED_MESSAGE = '在庫が変わりました。もう一度数えてください';
-
-// '2026-12-03' から n 日ずらした日
-function shiftDate(date: string, days: number): string {
-  const [y, m, d] = date.split('-').map(Number);
-  const t = new Date(Date.UTC(y, m - 1, d + days));
-  return t.toISOString().slice(0, 10);
-}
 
 type Line = { product: Product; book: number; counted: number; diff: number; value: number | null };
 
@@ -38,7 +33,8 @@ export default function StocktakePage() {
   const [rowErrors, setRowErrors] = useState<Record<number, string>>({});
   const [message, setMessage] = useState('');
   const [confirming, setConfirming] = useState(false);
-  const [busy, setBusy] = useState(false);
+  // 二度押しで二重に確定しない（#46 で共通のフックにした）
+  const { busy, run } = useSubmitting();
   // 確定できたあとの移動では、確認を出さない
   const done = useRef(false);
 
@@ -72,7 +68,7 @@ export default function StocktakePage() {
     const errors: Record<number, string> = {};
     for (const p of entered) {
       const n = parseCount(counts[p.id]);
-      if (n === null || n > 999999) {
+      if (n === null || n > LIMITS.count) {
         errors[p.id] = '数は 0 以上の整数で入れてください';
         continue;
       }
@@ -99,16 +95,15 @@ export default function StocktakePage() {
   }
 
   async function save() {
-    if (busy) return;
     const { lines } = readLines();
-    setBusy(true);
     setMessage('');
-    const r = await recordStocktake({
+    const result = await run(() => recordStocktake({
       businessDate: date,
       note: stocktakeNote,
       items: lines.map((l) => ({ productId: l.product.id, bookStock: l.book, counted: l.counted, note: notes[l.product.id] ?? '' })),
-    });
-    setBusy(false);
+    }));
+    if (result.skipped) return;
+    const r = result.value;
     if (r.ok) {
       done.current = true;
       navigate(`/stocktakes/${r.id}`, { state: { message: '棚卸しを記録しました' } });
@@ -173,7 +168,7 @@ export default function StocktakePage() {
                   <span className="value">{l.value === null ? '―' : signedYen(l.value)}</span>
                   <input
                     type="text"
-                    maxLength={100}
+                    maxLength={LIMITS.stocktakeNote}
                     placeholder="原因のメモ（任意）"
                     aria-label={`${l.product.name} の原因のメモ`}
                     value={notes[l.product.id] ?? ''}
@@ -205,7 +200,7 @@ export default function StocktakePage() {
   }
 
   const q = query.trim().toLowerCase();
-  const shown = q ? active.filter((p) => p.name.toLowerCase().includes(q) || p.code.toLowerCase().includes(q)) : active;
+  const shown = q ? active.filter((p) => matchesQuery(p, q)) : active;
 
   return (
     <section className="narrow">
@@ -217,7 +212,7 @@ export default function StocktakePage() {
       <div className="bulk-head">
         <div className="field">
           <label htmlFor="stocktake-date">日付</label>
-          <input id="stocktake-date" type="date" value={date} min={shiftDate(today, -31)} max={today} onChange={(e) => setDate(e.target.value)} />
+          <input id="stocktake-date" type="date" value={date} min={jstDaysAgo(31)} max={today} onChange={(e) => setDate(e.target.value)} />
         </div>
       </div>
       <input type="search" className="bulk-search" placeholder="商品名・商品コードで探す" value={query} onChange={(e) => setQuery(e.target.value)} aria-label="商品を探す" />

@@ -1,8 +1,12 @@
 // 商品の入力欄（登録と編集で共通）。編集では在庫数を入れさせない（R3）
-import { useState, type FormEvent } from 'react';
+import { useEffect, useRef, useState, type FormEvent } from 'react';
 import type { FieldErrors, ProductInput } from '../store';
 import { PRODUCT_ICONS, iconSrc } from '../productIcons';
 import { LIMITS } from '../productLimits';
+import { firstErrorField } from '../formErrors';
+
+// 画面の上からの欄の並び（保存できなかったとき、最初のまちがった欄へ移るため）
+const FIELD_ORDER = ['name', 'icon', 'code', 'stock', 'reorderPoint', 'supplier', 'usualOrderQty', 'costPrice', 'salePrice'] as const;
 
 type Props = {
   initial: ProductInput;
@@ -17,6 +21,24 @@ export default function ProductForm({ initial, showStock, submitLabel, onSubmit 
   const [errors, setErrors] = useState<FieldErrors>({});
   // 返事を待つあいだはボタンを押せなくする（二度押しで二重に登録しない）
   const [saving, setSaving] = useState(false);
+  // 保存を押して失敗した回数。増えたら、まちがった欄へ移る（スマホでは下の［保存］を押すと、上のエラーが見えないため。#34）
+  const [failedTries, setFailedTries] = useState(0);
+  const summaryRef = useRef<HTMLParagraphElement>(null);
+
+  useEffect(() => {
+    if (failedTries === 0) return;
+    const key = firstErrorField(errors, FIELD_ORDER);
+    // 絵はラジオボタンの集まりなので、選ばれているもの（なければ最初）へ
+    const el = key === 'icon'
+      ? document.querySelector<HTMLInputElement>('input[name="icon"]:checked') ?? document.querySelector<HTMLInputElement>('input[name="icon"]')
+      : key ? document.getElementById(key) : summaryRef.current;
+    if (!el) return;
+    // 上の帯に隠れないよう、画面のまん中に出す
+    el.scrollIntoView({ block: 'center' });
+    if (key) el.focus({ preventScroll: true });
+    // errors は failedTries と同時に変わるので、failedTries だけを見る
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [failedTries]);
 
   const set = (key: keyof ProductInput) => (e: { target: { value: string } }) => setInput({ ...input, [key]: e.target.value });
 
@@ -28,6 +50,7 @@ export default function ProductForm({ initial, showStock, submitLabel, onSubmit 
     if (result) {
       setErrors(result);
       setSaving(false);
+      setFailedTries((n) => n + 1);
     }
   }
 
@@ -54,7 +77,7 @@ export default function ProductForm({ initial, showStock, submitLabel, onSubmit 
   return (
     <form className="form" onSubmit={handleSubmit} noValidate>
       {Object.keys(errors).length > 0 && (
-        <p className="error-summary" role="alert">{errors.form ?? '入力を直してください。保存はしていません。'}</p>
+        <p className="error-summary" role="alert" ref={summaryRef}>{errors.form ?? '入力を直してください。保存はしていません。'}</p>
       )}
       {/* 文字数の上限は DB・API と同じ（講師の指摘 3 回目 ⑦） */}
       {field('name', '商品名', { required: true, maxLength: LIMITS.name })}
@@ -89,7 +112,7 @@ export default function ProductForm({ initial, showStock, submitLabel, onSubmit 
       {showStock && field('stock', '最初の在庫数', { required: true, inputMode: 'numeric', hint: '今ある数。あとから増やす・減らすときは「入出荷」で記録します' })}
       {field('reorderPoint', '発注点', { required: true, inputMode: 'numeric', hint: 'この数以下になったら「残り少ない」と表示します。目安：1 日に売れる数 × 届くまでの日数 ＋ 予備（例：2 × 3 ＋ 4 ＝ 10）' })}
       {field('supplier', '仕入れ先', { maxLength: LIMITS.supplier })}
-      {field('usualOrderQty', 'いつもの発注数（任意）', { inputMode: 'numeric', hint: '発注書に最初から入る数。ケースで仕入れるなら 1 ケースの数など' })}
+      {field('usualOrderQty', 'いつもの発注数', { inputMode: 'numeric', hint: '発注書に最初から入る数。ケースで仕入れるなら 1 ケースの数など' })}
       {field('costPrice', '仕入れ価格（円・1個あたり）', { inputMode: 'numeric' })}
       {field('salePrice', '売値（円・1個あたり・税込）', { inputMode: 'numeric', hint: '売上・粗利の画面で使います' })}
       <div className="form-actions">

@@ -7,7 +7,7 @@ import { Link, useSearchParams } from 'react-router-dom';
 import { canCorrect, KIND_LABEL, MOVEMENT_LIMIT, useStore, type Movement } from '../store';
 import { EmptyState } from '../components/Illust';
 import CsvExportButton from '../components/CsvExportButton';
-import { monthLabel, thisMonth } from '../jst';
+import { monthLabel, shortDate, thisMonth } from '../jst';
 import { signedCount } from '../signed';
 
 const WEEK = ['日', '月', '火', '水', '木', '金', '土'];
@@ -22,12 +22,6 @@ function dayLabel(d: string): string {
 // 見出しにする日：営業日があればその日、なければ起きた日
 function dayOf(m: Movement): string {
   return m.businessDate ?? m.occurredAt.slice(0, 10);
-}
-
-// '2026-11-19 18:30' → '11/19'
-function slashDate(dt: string): string {
-  const [, m, d] = dt.slice(0, 10).split('-');
-  return `${Number(m)}/${Number(d)}`;
 }
 
 export default function HistoryPage() {
@@ -122,7 +116,7 @@ export default function HistoryPage() {
                       <Link to={`/history/${m.id}/correct`} className="button small ghost fix-button">訂正</Link>
                     )}
                     {/* 前の日の分をあとで記録したとき、記録した日を添える */}
-                    {m.occurredAt.slice(0, 10) !== day.date && <span className="note recorded-on">{slashDate(m.occurredAt)} に記録</span>}
+                    {m.occurredAt.slice(0, 10) !== day.date && <span className="note recorded-on">{shortDate(m.occurredAt)} に記録</span>}
                     {m.note && <span className="note">{m.note}</span>}
                   </li>
                 ))}

@@ -5,7 +5,8 @@ import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useStore, type Product } from '../store';
 import { jstToday } from '../jst';
-import { buildOrderMail, formatQtyError, groupBySupplier, parseOrderQty, UNREGISTERED_SUPPLIER } from '../purchaseOrder';
+import { buildOrderMail, formatQtyError, groupBySupplier, parseOrderQty, UNREGISTERED_SUPPLIER, orderBlockReason } from '../purchaseOrder';
+import { useSubmitting } from '../useSubmitting';
 
 const EDITED_RESET = '直した文が元に戻ります。よろしいですか？';
 
@@ -22,7 +23,8 @@ export default function PurchaseOrderPage() {
   const [flash, setFlash] = useState('');
   const [message, setMessage] = useState('');
   const [copyNote, setCopyNote] = useState('');
-  const [saving, setSaving] = useState(false);
+  // 二度押しで二重に発注済みにしない（#46 で共通のフックにした）
+  const { busy: saving, run } = useSubmitting();
 
   const group = groups.find((g) => g.supplier === supplier) ?? groups[0];
   const qtyOf = (p: Product) => qtyText[p.id] ?? (p.usualOrderQty === null ? '' : String(p.usualOrderQty));
@@ -38,6 +40,8 @@ export default function PurchaseOrderPage() {
       })
     : '';
   const mail = editedMail ?? generated;
+  // 品物のない・数の欠けた発注を出さないよう、コピー・印刷・発注済みにするを止める理由（#38）
+  const blockReason = orderBlockReason(checkedItems.length, badIds.size);
 
   // ☑・数・仕入れ先を変える前に、手で直した文があれば確かめる（直した文は作り直しで消える）
   function beforeChange(): boolean {
@@ -61,11 +65,11 @@ export default function PurchaseOrderPage() {
     let question = `${group.supplier === UNREGISTERED_SUPPLIER ? '仕入れ先が未登録の商品' : group.supplier}の ${checkedItems.length} 件を発注済みにしますか？`;
     if (editedMail !== null) question += '\n\nたのんだ数は上の数の欄の値で記録します。文の中で数を変えたときは、欄も直してください。';
     if (!window.confirm(question)) return;
-    setSaving(true);
     setMessage('');
     setFlash('');
-    const r = await orderProducts(checkedItems.map((p) => ({ id: p.id, qty: parseOrderQty(qtyOf(p))! })));
-    setSaving(false);
+    const result = await run(() => orderProducts(checkedItems.map((p) => ({ id: p.id, qty: parseOrderQty(qtyOf(p))! }))));
+    if (result.skipped) return;
+    const r = result.value;
     if (r.ok) {
       setFlash(`${r.count} 件を発注済みにしました`);
       setEditedMail(null);
@@ -147,17 +151,18 @@ export default function PurchaseOrderPage() {
           </div>
 
           <div className="form-actions po-actions no-print">
-            <button type="button" className="button" onClick={() => void copyMail()}>コピーする</button>
-            <button type="button" className="button ghost" onClick={() => window.print()}>印刷する</button>
+            <button type="button" className="button" disabled={blockReason !== null} aria-describedby={blockReason ? 'po-block' : undefined} onClick={() => void copyMail()}>コピーする</button>
+            <button type="button" className="button ghost" disabled={blockReason !== null} aria-describedby={blockReason ? 'po-block' : undefined} onClick={() => window.print()}>印刷する</button>
             <button
               type="button"
               className="button primary"
-              disabled={saving || checkedItems.length === 0 || badIds.size > 0}
+              disabled={saving || blockReason !== null}
               onClick={() => void markOrdered()}
             >
               {saving ? '保存しています…' : '選んだ商品を発注済みにする'}
             </button>
           </div>
+          {blockReason && <p className="hint no-print" id="po-block">{blockReason}</p>}
           {copyNote && <p className="hint no-print" role="status">{copyNote}</p>}
 
           {/* 印刷のときだけ出す発注書 */}

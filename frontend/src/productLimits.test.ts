@@ -6,7 +6,7 @@ import { checkProductLimits, LIMITS, parseCount } from './productLimits.ts';
 const ok = { name: 'ブレンド', code: 'CF-001', supplier: '', stock: '10', reorderPoint: '5', costPrice: '', salePrice: '' };
 
 test('上限は DB・API と同じ', () => {
-  assert.deepEqual(LIMITS, { name: 100, code: 32, supplier: 100, note: 200, count: 999999, price: 9999999, orderQty: 99999 });
+  assert.deepEqual(LIMITS, { name: 100, code: 32, supplier: 100, note: 200, count: 999999, price: 9999999, orderQty: 99999, correctNote: 150, stocktakeNote: 100 });
 });
 
 test('上限ちょうどはエラーにならない', () => {

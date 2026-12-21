@@ -38,6 +38,10 @@ export type MovementKind = 'initial' | 'in' | 'out' | 'damage' | 'count';
 // 入出荷の画面で選べる種類：入荷・出荷（販売）・破損（2026-12-07 に破損を追加）
 export type MoveKind = 'in' | 'out' | 'damage';
 // 在庫が減る種類か（出荷・破損）
+// 種類のボタンの並び（入出荷とまとめて入出荷でそろえる。#36）
+export const MOVE_KIND_ORDER: readonly MoveKind[] = ['in', 'out', 'damage'];
+// 種類は最初は選ばれていない（慣れで押して反対の記録をしないように。#36）。選ばずに進んだときの文
+export const KIND_REQUIRED_MESSAGE = '入荷・出荷（販売）・破損のどれかを選んでください';
 export function isOutgoing(kind: MoveKind): boolean {
   return kind === 'out' || kind === 'damage';
 }
@@ -101,7 +105,8 @@ type CorrectResult = { ok: true } | { ok: false; errors: FieldErrors };
 
 type Result = { ok: true; id: number } | { ok: false; errors: FieldErrors };
 // 入出荷の結果。入荷で発注済みの印を外したら unmarked が true（R9）
-type MoveResult = { ok: true; id: number; unmarked: boolean } | { ok: false; errors: FieldErrors };
+// productId は記録した商品の番号（記録の番号ではない）。お知らせの［履歴を見る］で使う
+type MoveResult = { ok: true; productId: number; unmarked: boolean } | { ok: false; errors: FieldErrors };
 
 export type OrderState = 'unordered' | 'waiting' | 'none';
 
@@ -177,6 +182,7 @@ const FIELD_NAME: Record<string, keyof FieldErrors> = {
   supplier: 'supplier',
   cost_price: 'costPrice',
   sale_price: 'salePrice',
+  usual_order_qty: 'usualOrderQty',
   icon: 'icon',
   quantity: 'quantity',
   product_id: 'productId',
@@ -202,7 +208,7 @@ function validateProduct(input: ProductInput, products: Product[], selfId: numbe
   const code = input.code.trim();
   if (!input.name.trim()) errors.name = '商品名を入れてください';
   if (!code) errors.code = '商品コードを入れてください';
-  else if (products.some((p) => p.code === code && p.id !== selfId)) errors.code = 'この商品コードはすでに使われています（R2）';
+  else if (products.some((p) => p.code === code && p.id !== selfId)) errors.code = 'この商品コードはすでに使われています';
   if (checkStock && parseCount(input.stock) === null) errors.stock = '在庫数は 0 以上の整数で入れてください';
   if (parseCount(input.reorderPoint) === null) errors.reorderPoint = '発注点は 0 以上の整数で入れてください';
   if (input.costPrice.trim() && parseCount(input.costPrice) === null) errors.costPrice = '仕入れ価格は 0 以上の整数（円）で入れてください';
@@ -274,10 +280,10 @@ type StoreValue = {
   askAdvice: (stocktakeId: number) => Promise<string | null>;
 };
 
-// 訂正できる記録か（R7、2026-11-28 変更）：入荷・出荷で、取り消しの記録ではなく、まだ取り消されていないもの。
+// 訂正できる記録か（R7、2026-11-28 変更）：入荷・出荷・破損の記録で、取り消しの記録ではなく、まだ取り消されていないもの。
+// 最初の在庫（initial）と棚卸し（count）の記録は訂正できない。
 // 販売終了の商品の記録も、取り消しはできるので訂正できる
 export function canCorrect(m: Movement): boolean {
-  // 棚卸しの記録も訂正できない（2026-12-03）
   return m.kind !== 'initial' && m.kind !== 'count' && m.correctsId === null && !m.isCorrected;
 }
 
@@ -441,9 +447,9 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       const product = products.find((p) => p.id === productId && p.active);
       if (!product) return { ok: false, errors: { productId: '商品を選んでください' } };
       const quantity = parseCount(quantityText);
-      if (quantity === null || quantity < 1) return { ok: false, errors: { quantity: '数は 1 以上の整数で入れてください（R6）' } };
+      if (quantity === null || quantity < 1) return { ok: false, errors: { quantity: '数は 1 以上の整数で入れてください' } };
       if (isOutgoing(kind) && quantity > product.stock) {
-        return { ok: false, errors: { quantity: `在庫が足りません。今の在庫は ${product.stock} 個です（R1）` } };
+        return { ok: false, errors: { quantity: `在庫が足りません。今の在庫は ${product.stock} 個です` } };
       }
       const r = await api<{ movement: ApiMovement; product: ApiProduct }>('POST', '/api/stock-movements', {
         product_id: productId,
@@ -463,13 +469,13 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       // 入荷すると発注済みの印が外れる（R9）
       const unmarked = product.orderedAt !== null && r.data.product.ordered_at === null;
       await reload();
-      return { ok: true, id: productId, unmarked };
+      return { ok: true, productId, unmarked };
     },
     async correctMovement(originalId, input) {
       let body: Record<string, unknown> = { cancel_only: true };
       if (!input.cancelOnly) {
         const quantity = parseCount(input.quantityText);
-        if (quantity === null || quantity < 1) return { ok: false, errors: { quantity: '数は 1 以上の整数で入れてください（R6）' } };
+        if (quantity === null || quantity < 1) return { ok: false, errors: { quantity: '数は 1 以上の整数で入れてください' } };
         body = { cancel_only: false, product_id: input.productId, kind: input.kind, quantity };
       }
       body.note = input.note.trim() || null;
@@ -561,12 +567,12 @@ function checkBulk(kind: MoveKind, rows: BulkRow[], products: Product[]): BulkCh
     }
     const quantity = parseCount(row.quantityText);
     if (quantity === null || quantity < 1) {
-      rowErrors[row.productId] = '数は 1 以上の整数で入れてください（R6）';
+      rowErrors[row.productId] = '数は 1 以上の整数で入れてください';
       continue;
     }
     const after = isOutgoing(kind) ? product.stock - quantity : product.stock + quantity;
     if (after < 0) {
-      rowErrors[row.productId] = `在庫が足りません。今の在庫は ${product.stock} 個です（R1）`;
+      rowErrors[row.productId] = `在庫が足りません。今の在庫は ${product.stock} 個です`;
       continue;
     }
     lines.push({ product, quantity, after });

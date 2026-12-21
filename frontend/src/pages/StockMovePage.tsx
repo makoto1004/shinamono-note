@@ -1,11 +1,13 @@
 // 入荷・出荷・破損の記録（F4。破損と日付は 2026-12-07 追加）。在庫より多くは出荷できない（R1）。数は 1 以上（R6）
 // 記録したあとも画面に残り、続けて記録できる（R10）。記録は必ず履歴に残る（R3）
 // 2026-11-28：訂正は S8 記録の訂正で行うので、ここの訂正の形はなくした（講師の指摘 3・5）
-import { useRef, useState, type FormEvent } from 'react';
+import { useState, type FormEvent } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
-import { isOutgoing, MOVE_KIND_LABEL, parseCount, useStore, type FieldErrors, type MoveKind } from '../store';
+import { isOutgoing, KIND_REQUIRED_MESSAGE, MOVE_KIND_LABEL, MOVE_KIND_ORDER, parseCount, useStore, type FieldErrors, type MoveKind } from '../store';
 import { jstDaysAgo, jstToday } from '../jst';
 import { cheer, Flash } from '../components/Illust';
+import { LIMITS } from '../productLimits';
+import { useSubmitting } from '../useSubmitting';
 
 // URL の ?product= が変わったら、入力を作り直す
 export default function StockMovePage() {
@@ -16,11 +18,10 @@ export default function StockMovePage() {
 function StockMoveForm({ params }: { params: URLSearchParams }) {
   const { products, recordMovement } = useStore();
   const active = products.filter((p) => p.active);
-  // 二度押しで、空の商品のまま送られないようにする（業務ルール 6 章）
-  const submitting = useRef(false);
 
   const [productId, setProductId] = useState(params.get('product') ?? '');
-  const [kind, setKind] = useState<MoveKind>('in');
+  // 初めは何も選ばない（まとめて入出荷と同じ。#36）
+  const [kind, setKind] = useState<MoveKind | null>(null);
   // 実際に入出荷した日（初めは今日）。今日から 31 日前まで（2026-12-07）
   const [date, setDate] = useState(jstToday());
   const [quantity, setQuantity] = useState('1');
@@ -29,13 +30,14 @@ function StockMoveForm({ params }: { params: URLSearchParams }) {
   const [message, setMessage] = useState('');
   // 最後に記録した商品（お知らせの［履歴を見る］で、その商品の履歴を開く）
   const [lastProductId, setLastProductId] = useState<number | null>(null);
-  const [saving, setSaving] = useState(false);
+  // 二度押しで二重に記録しない（業務ルール 6 章。#46 で共通のフックにした）
+  const { busy: saving, run } = useSubmitting();
 
   const product = active.find((p) => p.id === Number(productId));
   const q = parseCount(quantity);
-  const after = product && q !== null ? (isOutgoing(kind) ? product.stock - q : product.stock + q) : null;
+  const after = kind && product && q !== null ? (isOutgoing(kind) ? product.stock - q : product.stock + q) : null;
   // 出荷・破損では、在庫の数より上に［＋］で増やせない
-  const plusDisabled = isOutgoing(kind) && product !== undefined && q !== null && q >= product.stock;
+  const plusDisabled = kind !== null && isOutgoing(kind) && product !== undefined && q !== null && q >= product.stock;
 
   function step(delta: number) {
     const next = Math.max(1, (q ?? 0) + delta);
@@ -44,13 +46,15 @@ function StockMoveForm({ params }: { params: URLSearchParams }) {
 
   async function handleSubmit(e: FormEvent) {
     e.preventDefault();
-    // API の返事を待つあいだは、次の送信を受け付けない（二度押しで二重に記録しない）
-    if (submitting.current) return;
-    submitting.current = true;
-    setSaving(true);
-    const r = await recordMovement(Number(productId), kind, quantity, note, date);
-    submitting.current = false;
-    setSaving(false);
+    if (!kind) {
+      setErrors({ kind: KIND_REQUIRED_MESSAGE });
+      setMessage('');
+      return;
+    }
+    // API の返事を待つあいだは、次の送信を受け付けない
+    const result = await run(() => recordMovement(Number(productId), kind, quantity, note, date));
+    if (result.skipped) return;
+    const r = result.value;
     if (!r.ok) {
       setErrors(r.errors);
       setMessage('');
@@ -58,7 +62,7 @@ function StockMoveForm({ params }: { params: URLSearchParams }) {
     }
     const text = `「${product?.name}」の${MOVE_KIND_LABEL[kind]}を記録しました（${q} 個）。`;
     setMessage((r.unmarked ? `${text}発注済みの印を外しました。` : text) + cheer(kind));
-    setLastProductId(r.id);
+    setLastProductId(r.productId);
     setErrors({});
     // 続けて記録できるように、商品と数だけ空に戻す。種類・日付・メモは残す（R10）
     setProductId('');
@@ -97,19 +101,16 @@ function StockMoveForm({ params }: { params: URLSearchParams }) {
           {errors.productId && <p className="error" id="product-error">{errors.productId}</p>}
         </div>
 
-        <fieldset className="field">
+        <fieldset className={`field ${errors.kind ? 'has-error' : ''}`} aria-describedby={errors.kind ? 'kind-error' : undefined}>
           <legend>種類<span className="req">必須</span></legend>
           <div className="segmented">
-            <button type="button" aria-pressed={kind === 'in'} className={kind === 'in' ? 'on' : ''} onClick={() => setKind('in')}>
-              入荷（増やす）
-            </button>
-            <button type="button" aria-pressed={kind === 'out'} className={kind === 'out' ? 'on out' : ''} onClick={() => setKind('out')}>
-              出荷（販売）
-            </button>
-            <button type="button" aria-pressed={kind === 'damage'} className={kind === 'damage' ? 'on out' : ''} onClick={() => setKind('damage')}>
-              破損
-            </button>
+            {MOVE_KIND_ORDER.map((k) => (
+              <button key={k} type="button" aria-pressed={kind === k} className={kind === k ? (isOutgoing(k) ? 'on out' : 'on') : ''} onClick={() => { setKind(k); setErrors({ ...errors, kind: undefined }); }}>
+                {MOVE_KIND_LABEL[k]}
+              </button>
+            ))}
           </div>
+          {errors.kind && <p className="error" id="kind-error">{errors.kind}</p>}
           {kind === 'damage' && <p className="hint">在庫は減りますが、売上には入りません。試食・自分で使った分もここで記録し、メモに理由を書いてください。</p>}
         </fieldset>
 
@@ -132,7 +133,7 @@ function StockMoveForm({ params }: { params: URLSearchParams }) {
 
         <div className={`field ${errors.note ? 'has-error' : ''}`}>
           <label htmlFor="note">メモ<span className="opt">任意</span></label>
-          <input id="note" value={note} maxLength={200} onChange={(e) => setNote(e.target.value)} placeholder="例：11/19 販売分、〇〇商店から入荷" aria-invalid={Boolean(errors.note)} aria-describedby={errors.note ? 'note-error' : undefined} />
+          <input id="note" value={note} maxLength={LIMITS.note} onChange={(e) => setNote(e.target.value)} placeholder="例：11/19 販売分、〇〇商店から入荷" aria-invalid={Boolean(errors.note)} aria-describedby={errors.note ? 'note-error' : undefined} />
           {errors.note && <p className="error" id="note-error">{errors.note}</p>}
         </div>
 

@@ -129,7 +129,7 @@ export default function TopPage() {
             <p className="sample-note">※ 見本です。商品と数はお店で登録したものが出ます。</p>
           </div>
 
-          <p className="lead">店主のアカウントでログインしてください。ほかの自作アプリと同じアカウントです。</p>
+          <p className="lead">お店のアカウントでログインしてください。</p>
           <div className="form-actions">
             {/* 長いページを読み終えた人のため、下にも置く（ヘッダーの［ログイン］と同じ動き） */}
             <button type="button" className="button primary wide" onClick={handleLogin}>ログインして使う</button>

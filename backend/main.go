@@ -135,7 +135,7 @@ func envNum(key string, def float64) float64 {
 
 // URL と処理のつなぎ方。利用者（お店とだれか）は a・shop で決め、ハンドラーは identityFrom(r) で受け取る
 func newHandler(db *sql.DB, cfg config, a authenticator, shop shopResolver) http.Handler {
-	p := &productHandler{db: db, cfg: cfg}
+	p := &productHandler{db: db}
 	m := &movementHandler{db: db, cfg: cfg}
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /api/products", p.list)
