@@ -8,6 +8,7 @@ import { isOutgoing, KIND_REQUIRED_MESSAGE, MOVE_KIND_LABEL, MOVE_KIND_ORDER, pa
 import { cheer } from '../components/Illust';
 import { jstDaysAgo, jstToday } from '../jst';
 import { LIMITS } from '../productLimits';
+import { matchesQuery } from '../productSearch';
 
 // 探したときに出す候補の数
 const MAX_CANDIDATES = 10;
@@ -52,7 +53,7 @@ export default function BulkMovePage() {
   const label = kind ? MOVE_KIND_LABEL[kind] : '';
   const q = query.trim().toLowerCase();
   // 探す欄が空のときは候補を出さない（商品が多いお店でも長くならないように）
-  const candidates = q ? active.filter((p) => p.name.toLowerCase().includes(q) || p.code.toLowerCase().includes(q)).slice(0, MAX_CANDIDATES) : [];
+  const candidates = q ? active.filter((p) => matchesQuery(p, q)).slice(0, MAX_CANDIDATES) : [];
   const inList = (id: number) => list.some((r) => r.productId === id);
 
   function changeDate(v: string) {

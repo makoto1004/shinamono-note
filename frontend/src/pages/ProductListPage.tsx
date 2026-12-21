@@ -5,7 +5,8 @@ import { isOutOfStock, orderState, stockValue, useStore, yen, type OrderState, t
 import { EmptyState } from '../components/Illust';
 import CsvExportButton from '../components/CsvExportButton';
 import ProductIcon from '../components/ProductIcon';
-import { jstToday } from '../jst';
+import { jstToday, shortDate } from '../jst';
+import { matchesQuery } from '../productSearch';
 
 // 在庫の棒（画面設計 5-2）：上限は「発注点 × 3」（在庫がそれより多ければ在庫の数）。縦の線が発注点の位置
 // 色：未発注＝赤、入荷待ち＝灰色、そのほか＝緑。読み上げでは数字の文で伝え、棒そのものは読ませない
@@ -27,12 +28,6 @@ function StockBar({ stock, reorderPoint, state }: { stock: number; reorderPoint:
 type Tab = 'all' | 'unordered' | 'waiting';
 
 const STATE_ORDER: Record<OrderState, number> = { unordered: 0, waiting: 1, none: 2 };
-
-// '2026-11-18' → '11/18'
-function shortDate(d: string): string {
-  const [, m, day] = d.split('-');
-  return `${Number(m)}/${Number(day)}`;
-}
 
 export default function ProductListPage() {
   const { products, setOrdered } = useStore();
@@ -59,7 +54,7 @@ export default function ProductListPage() {
   const rows = products
     .filter((p) => showEnded || p.active)
     .filter((p) => tab === 'all' || orderState(p) === tab)
-    .filter((p) => !q || p.name.toLowerCase().includes(q) || p.code.toLowerCase().includes(q))
+    .filter((p) => matchesQuery(p, q))
     // 未発注 → 入荷待ち → そのほか。それぞれの中は商品コード順
     .sort((a, b) => STATE_ORDER[orderState(a)] - STATE_ORDER[orderState(b)] || a.code.localeCompare(b.code));
 

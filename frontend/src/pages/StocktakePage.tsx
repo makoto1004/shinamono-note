@@ -4,18 +4,12 @@
 import { useEffect, useRef, useState } from 'react';
 import { Link, useBlocker, useNavigate } from 'react-router-dom';
 import { LIMITS, parseCount, useStore, type Product } from '../store';
-import { jstToday } from '../jst';
+import { jstDaysAgo, jstToday } from '../jst';
 import { signedCount as signed, signedYen } from '../signed';
+import { matchesQuery } from '../productSearch';
 
 const LEAVE_MESSAGE = '入れた数は保存されていません。離れますか？';
 const CHANGED_MESSAGE = '在庫が変わりました。もう一度数えてください';
-
-// '2026-12-03' から n 日ずらした日
-function shiftDate(date: string, days: number): string {
-  const [y, m, d] = date.split('-').map(Number);
-  const t = new Date(Date.UTC(y, m - 1, d + days));
-  return t.toISOString().slice(0, 10);
-}
 
 type Line = { product: Product; book: number; counted: number; diff: number; value: number | null };
 
@@ -205,7 +199,7 @@ export default function StocktakePage() {
   }
 
   const q = query.trim().toLowerCase();
-  const shown = q ? active.filter((p) => p.name.toLowerCase().includes(q) || p.code.toLowerCase().includes(q)) : active;
+  const shown = q ? active.filter((p) => matchesQuery(p, q)) : active;
 
   return (
     <section className="narrow">
@@ -217,7 +211,7 @@ export default function StocktakePage() {
       <div className="bulk-head">
         <div className="field">
           <label htmlFor="stocktake-date">日付</label>
-          <input id="stocktake-date" type="date" value={date} min={shiftDate(today, -31)} max={today} onChange={(e) => setDate(e.target.value)} />
+          <input id="stocktake-date" type="date" value={date} min={jstDaysAgo(31)} max={today} onChange={(e) => setDate(e.target.value)} />
         </div>
       </div>
       <input type="search" className="bulk-search" placeholder="商品名・商品コードで探す" value={query} onChange={(e) => setQuery(e.target.value)} aria-label="商品を探す" />

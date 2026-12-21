@@ -22,3 +22,9 @@ export function monthLabel(month: string): string {
   const [y, m] = month.split('-').map(Number);
   return `${y}年${m}月`;
 }
+
+// '2026-11-18' や '2026-11-18 18:30' → '11/18'（履歴・商品一覧の短い日付。#45 でまとめた）
+export function shortDate(dateOrDateTime: string): string {
+  const [, m, d] = dateOrDateTime.slice(0, 10).split('-');
+  return `${Number(m)}/${Number(d)}`;
+}
