@@ -105,7 +105,8 @@ type CorrectResult = { ok: true } | { ok: false; errors: FieldErrors };
 
 type Result = { ok: true; id: number } | { ok: false; errors: FieldErrors };
 // 入出荷の結果。入荷で発注済みの印を外したら unmarked が true（R9）
-type MoveResult = { ok: true; id: number; unmarked: boolean } | { ok: false; errors: FieldErrors };
+// productId は記録した商品の番号（記録の番号ではない）。お知らせの［履歴を見る］で使う
+type MoveResult = { ok: true; productId: number; unmarked: boolean } | { ok: false; errors: FieldErrors };
 
 export type OrderState = 'unordered' | 'waiting' | 'none';
 
@@ -279,10 +280,10 @@ type StoreValue = {
   askAdvice: (stocktakeId: number) => Promise<string | null>;
 };
 
-// 訂正できる記録か（R7、2026-11-28 変更）：入荷・出荷で、取り消しの記録ではなく、まだ取り消されていないもの。
+// 訂正できる記録か（R7、2026-11-28 変更）：入荷・出荷・破損の記録で、取り消しの記録ではなく、まだ取り消されていないもの。
+// 最初の在庫（initial）と棚卸し（count）の記録は訂正できない。
 // 販売終了の商品の記録も、取り消しはできるので訂正できる
 export function canCorrect(m: Movement): boolean {
-  // 棚卸しの記録も訂正できない（2026-12-03）
   return m.kind !== 'initial' && m.kind !== 'count' && m.correctsId === null && !m.isCorrected;
 }
 
@@ -468,7 +469,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       // 入荷すると発注済みの印が外れる（R9）
       const unmarked = product.orderedAt !== null && r.data.product.ordered_at === null;
       await reload();
-      return { ok: true, id: productId, unmarked };
+      return { ok: true, productId, unmarked };
     },
     async correctMovement(originalId, input) {
       let body: Record<string, unknown> = { cancel_only: true };

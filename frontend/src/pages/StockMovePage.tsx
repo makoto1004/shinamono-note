@@ -65,7 +65,7 @@ function StockMoveForm({ params }: { params: URLSearchParams }) {
     }
     const text = `「${product?.name}」の${MOVE_KIND_LABEL[kind]}を記録しました（${q} 個）。`;
     setMessage((r.unmarked ? `${text}発注済みの印を外しました。` : text) + cheer(kind));
-    setLastProductId(r.id);
+    setLastProductId(r.productId);
     setErrors({});
     // 続けて記録できるように、商品と数だけ空に戻す。種類・日付・メモは残す（R10）
     setProductId('');
