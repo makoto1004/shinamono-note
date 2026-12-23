@@ -105,7 +105,12 @@ function StockMoveForm({ params }: { params: URLSearchParams }) {
           <legend>種類<span className="req">必須</span></legend>
           <div className="segmented">
             {MOVE_KIND_ORDER.map((k) => (
-              <button key={k} type="button" aria-pressed={kind === k} className={kind === k ? (isOutgoing(k) ? 'on out' : 'on') : ''} onClick={() => { setKind(k); setErrors({ ...errors, kind: undefined }); }}>
+              <button key={k} type="button" aria-pressed={kind === k} className={kind === k ? (isOutgoing(k) ? 'on out' : 'on') : ''} onClick={() => {
+                setKind(k);
+                // kind の欄を消す（undefined を入れるとキーが残り、上の「入力を直してください」が出てしまう）
+                const { kind: _dropped, ...rest } = errors;
+                setErrors(rest);
+              }}>
                 {MOVE_KIND_LABEL[k]}
               </button>
             ))}

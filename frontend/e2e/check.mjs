@@ -65,6 +65,7 @@ try {
   check('種類を選ばないと「どれかを選んでください」（入出荷）', await page.getByText('入荷・出荷（販売）・破損のどれかを選んでください').isVisible());
   check('「記録は履歴に残ります」と出る', await page.getByText('記録は履歴に残ります').isVisible());
   await page.getByRole('button', { name: '入荷', exact: true }).click();
+  check('種類を選び直すと「入力を直してください」の帯が消える（入出荷）', (await page.locator('.error-summary').count()) === 0);
   await page.locator('#quantity').fill('5');
   await page.getByRole('button', { name: '記録する' }).click();
   const flash = await page.locator('.flash').innerText();
@@ -77,6 +78,7 @@ try {
   // 3. 出荷で［＋］が在庫の数で止まる（GD-102 は在庫 7）
   await go(page, '/moves/new?product=5');
   await page.getByRole('button', { name: /出荷（販売）/ }).click();
+  check('まだ記録していないのに種類を選んでも「入力を直してください」が出ない', (await page.locator('.error-summary').count()) === 0);
   await page.locator('#quantity').fill('6');
   const plus = page.getByRole('button', { name: '1 増やす' });
   await plus.click();

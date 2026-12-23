@@ -1,4 +1,4 @@
-// 資料用の画面の写真を撮る（2026-12-05。講師への進捗の報告で使う）
+// 資料用の画面の写真を撮る（2026-12-05。講師への進捗の報告で使う。12/23 提出用に発注書を足した）
 // 使い方（stock-app で）：pwsh frontend/e2e/run.ps1 screens.mjs
 // 見本のデータ（database/seed/e2e_data.sql、架空のお店）と、にせものの AI（AI_FAKE=1）で撮る。本物の Claude は呼ばない
 import { createRequire } from 'node:module';
@@ -39,12 +39,13 @@ await shot('02-products');
 
 // 入出荷：商品を選んで、出荷 3 個を入れたところ
 await go('/moves/new');
+await page.getByRole('heading', { level: 1 }).first().waitFor();
 const select = page.locator('select').first();
 // 在庫のある商品（見本のブレンドコーヒー豆）を選ぶ
 const optLabel = await select.locator('option', { hasText: 'ブレンドコーヒー豆' }).first().innerText();
 await select.selectOption({ label: optLabel });
-await page.getByRole('button', { name: '出荷' }).click().catch(() => {});
-await page.locator('input[inputmode="numeric"], input[type="number"]').first().fill('3').catch(() => {});
+await page.getByRole('button', { name: '出荷（販売）', exact: true }).click();
+await page.locator('#quantity').fill('3');
 await shot('03-move');
 
 // 在庫の履歴
@@ -72,5 +73,12 @@ await shot('06-stocktake-ai');
 // 売上・粗利
 await go('/sales');
 await shot('07-sales');
+
+// 発注書（2026-12-13 に追加した画面）
+await go('/orders');
+await page.getByRole('heading', { level: 1 }).first().waitFor();
+await page.locator('.po-qty input').first().fill('12');
+await page.waitForTimeout(800);
+await shot('08-orders');
 
 await browser.close();
