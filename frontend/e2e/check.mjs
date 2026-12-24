@@ -100,6 +100,13 @@ try {
   await addBulk(page, 'フィルター', 'GD-102', 1);
   await page.locator('.bulk-list .bulk-row', { hasText: 'GD-102' }).getByRole('button', { name: /削除/ }).click();
   check('［削除］でリストから消える', (await page.locator('.bulk-list .bulk-row').count()) === 2);
+  // 4b. 控え（2026-12-24）：再読み込みしてログインし直しても、種類・リスト・数が戻る（ログイン切れで［ログインし直す］を押したときと同じ形）
+  await page.reload();
+  await login(page);
+  await go(page, '/moves/bulk');
+  check('ログインし直すと「前に入れた 2 件の商品を元に戻しました」', await page.getByText('前に入れた 2 件の商品を元に戻しました').isVisible());
+  check('戻したリストは 2 行・数もそのまま（TE-010 は 99）', (await page.locator('.bulk-list .bulk-row').count()) === 2 && (await page.locator('.bulk-list .bulk-row', { hasText: 'TE-010' }).locator('.bulk-qty').inputValue()) === '99');
+  check('種類も戻る（出荷（販売））', (await page.getByRole('button', { name: '出荷（販売）', exact: true }).getAttribute('aria-pressed')) === 'true');
   await page.getByRole('button', { name: '確かめる' }).click();
   check('足りない行にエラー', (await page.locator('.bulk-row.has-error').count()) === 1);
   await go(page, '/history?product=1');
@@ -107,6 +114,7 @@ try {
 
   // 5. S7：2 行を記録 → 一覧にお知らせ、在庫が減る
   await go(page, '/moves/bulk');
+  check('ほかの画面へ移ったあとは控えが消え、リストは空・お知らせも出ない', (await page.locator('.bulk-list .bulk-row').count()) === 0 && (await page.getByText('元に戻しました').count()) === 0);
   await page.getByRole('button', { name: '出荷（販売）', exact: true }).click();
   await addBulk(page, 'CF-001', 'CF-001', 3);
   await addBulk(page, 'TE-010', 'TE-010', 2);
@@ -116,6 +124,7 @@ try {
   await page.waitForURL(`${BASE}/products`);
   const flash2 = await page.locator('.flash').innerText();
   check('「2 件の出荷（販売）を記録しました」', flash2.includes('2 件の出荷（販売）を記録しました'), flash2);
+  check('記録できたら控えが消える', (await page.evaluate(() => sessionStorage.getItem('bulk_move_draft'))) === null);
   const cf001 = page.locator('.product', { hasText: 'CF-001' }).locator('.stock-number');
   check('CF-001 の在庫が 21', (await cf001.innerText()) === '21');
 
