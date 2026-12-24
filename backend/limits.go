@@ -29,3 +29,11 @@ const (
 	maxOrderBulkItems    = 200  // まとめて発注済みにする商品の数
 	maxMovementsPageSize = 100  // 履歴を 1 回に返す件数（GET /api/stock-movements の limit）
 )
+
+// 1 回に送れる中身（JSON）の大きさの上限（バイト。2026-12-24）
+// 棚卸しは 2,000 件 × 原因のメモ 100 文字（1 文字 最大 4 バイト）で約 1MB になるので、棚卸しだけ大きくする。
+// ほかの書き込みは今までどおり 64KB（まとめて入出荷の 500 行でも 30KB ほど）
+const (
+	maxBodyBytes          = 64 << 10 // 64KB
+	stocktakeMaxBodyBytes = 2 << 20  // 2MB
+)

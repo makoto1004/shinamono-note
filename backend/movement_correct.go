@@ -57,8 +57,7 @@ func (h *movementHandler) correct(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var in movementCorrect
-	if fields, ok := decodeJSON(w, r, &in, true); !ok {
-		writeValidation(w, fields)
+	if !readJSON(w, r, &in, true) {
 		return
 	}
 	if fields := in.validate(); len(fields) > 0 {

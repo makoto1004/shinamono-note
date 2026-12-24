@@ -1,6 +1,6 @@
 // ログインの部品（Cognito・PKCE）。import.meta.env は使わず、設定は引数で受け取る
 // 通行証（access_token）はメモリの中だけに持つ。localStorage・sessionStorage・cookie には置かない
-// sessionStorage に置くのは、ログイン画面へ行って戻るまでの PKCE の verifier と state だけ（戻ったらすぐ消す）
+// sessionStorage に置くのは、ログイン画面へ行って戻るまでの PKCE の verifier と state、戻る画面だけ（戻ったらすぐ消す）
 
 export type AuthConfig = {
   mode: 'dev' | 'cognito';
@@ -57,12 +57,36 @@ export async function pkcePair(): Promise<{ verifier: string; challenge: string 
   return { verifier, challenge: base64url(new Uint8Array(digest)) };
 }
 
+// ログインへ移るところか（2026-12-24）。棚卸しの画面は、数を控えてあるので「離れますか？」を出さない
+let leavingForLogin = false;
+
+export function isLeavingForLogin(): boolean {
+  return leavingForLogin;
+}
+
 export async function startLogin(c: AuthConfig): Promise<void> {
   const { verifier, challenge } = await pkcePair();
   const state = base64url(crypto.getRandomValues(new Uint8Array(16)));
   sessionStorage.setItem(VERIFIER_KEY, verifier);
   sessionStorage.setItem(STATE_KEY, state);
+  leavingForLogin = true;
   globalThis.location.assign(buildAuthorizeUrl(c, state, challenge));
+}
+
+// ログインし直したあとに戻る画面（2026-12-24）。期限切れで［ログインし直す］を押した画面へ戻し、控えた数を元に戻す
+const RETURN_KEY = 'return_path';
+const DEFAULT_RETURN = '/products';
+
+export function rememberReturnPath(path: string): void {
+  sessionStorage.setItem(RETURN_KEY, path);
+}
+
+// 1 回だけ使う。このアプリの中の画面（/ で始まり、// や /\ ではない）だけを返す。ログインの戻り先は使わない
+export function takeReturnPath(): string {
+  const path = sessionStorage.getItem(RETURN_KEY) ?? '';
+  sessionStorage.removeItem(RETURN_KEY);
+  const safe = /^\/(?![/\\])/.test(path) && !path.startsWith('/auth/');
+  return safe ? path : DEFAULT_RETURN;
 }
 
 let accessToken: string | null = null;

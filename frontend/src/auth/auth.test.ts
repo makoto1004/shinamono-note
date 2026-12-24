@@ -9,6 +9,10 @@ import {
   finishLogin,
   getAccessToken,
   clearToken,
+  rememberReturnPath,
+  takeReturnPath,
+  startLogin,
+  isLeavingForLogin,
   type AuthConfig,
 } from './auth.ts';
 import { api } from '../api/client.ts';
@@ -151,5 +155,33 @@ test('api: 401 は UNAUTHORIZED、通行証があれば Bearer を付ける', as
     }
   } finally {
     globalThis.fetch = orig;
+  }
+});
+
+// ログインし直したあと、元の画面（棚卸しなど）へ戻す（2026-12-24）
+test('takeReturnPath: 覚えた画面を 1 回だけ返す・なければ商品一覧', () => {
+  rememberReturnPath('/stocktake');
+  assert.equal(takeReturnPath(), '/stocktake');
+  assert.equal(takeReturnPath(), '/products');
+});
+
+test('takeReturnPath: ほかのサイトやログインの戻り先は使わない', () => {
+  for (const bad of ['//evil.example/x', 'https://evil.example/', '/\\evil.example', '/auth/callback', 'stocktake', '']) {
+    rememberReturnPath(bad);
+    assert.equal(takeReturnPath(), '/products', bad);
+  }
+});
+
+test('startLogin: 移る前に「ログインへ移るところ」の印が付く', async () => {
+  const assigned: string[] = [];
+  const original = globalThis.location;
+  Object.defineProperty(globalThis, 'location', { configurable: true, value: { assign: (u: string) => assigned.push(u) } });
+  try {
+    assert.equal(isLeavingForLogin(), false);
+    await startLogin(config);
+    assert.equal(isLeavingForLogin(), true);
+    assert.equal(assigned.length, 1);
+  } finally {
+    Object.defineProperty(globalThis, 'location', { configurable: true, value: original });
   }
 });

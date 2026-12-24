@@ -93,8 +93,7 @@ func (in *stocktakeCreate) validate() map[string]string {
 // POST /api/stocktakes
 func (h *movementHandler) createStocktake(w http.ResponseWriter, r *http.Request) {
 	var in stocktakeCreate
-	if fields, ok := decodeJSON(w, r, &in, false); !ok {
-		writeValidation(w, fields)
+	if !readJSONLimit(w, r, &in, false, stocktakeMaxBodyBytes) {
 		return
 	}
 	if fields := in.validate(); len(fields) > 0 {

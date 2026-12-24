@@ -522,6 +522,7 @@ paths:
         '401': { $ref: '#/components/responses/Unauthorized' }
         '403': { $ref: '#/components/responses/NoShop' }
         '409': { description: STOCK_CHANGED（数えている間に在庫が変わった）, content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } } }
+        '413': { description: TOO_LARGE（送る中身が 2MB を超えた。商品を分けて送る。ほかの書き込みの上限は 64KB）, content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } } }
         '422': { $ref: '#/components/responses/ValidationError' }
     get:
       tags: [棚卸し]

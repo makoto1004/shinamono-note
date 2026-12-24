@@ -55,8 +55,7 @@ func (in *movementCreate) validate() map[string]string {
 // POST /api/stock-movements
 func (h *movementHandler) create(w http.ResponseWriter, r *http.Request) {
 	var in movementCreate
-	if fields, ok := decodeJSON(w, r, &in, false); !ok {
-		writeValidation(w, fields)
+	if !readJSON(w, r, &in, false) {
 		return
 	}
 	if fields := in.validate(); len(fields) > 0 {

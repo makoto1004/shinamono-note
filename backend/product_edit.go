@@ -85,8 +85,7 @@ func (h *productHandler) update(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var raw map[string]json.RawMessage
-	if fields, ok := decodeJSON(w, r, &raw, false); !ok {
-		writeValidation(w, fields)
+	if !readJSON(w, r, &raw, false) {
 		return
 	}
 	if len(raw) == 0 {
@@ -192,8 +191,7 @@ func (h *productHandler) setStatus(w http.ResponseWriter, r *http.Request) {
 	var in struct {
 		Status *string `json:"status"`
 	}
-	if fields, ok := decodeJSON(w, r, &in, true); !ok {
-		writeValidation(w, fields)
+	if !readJSON(w, r, &in, true) {
 		return
 	}
 	if in.Status == nil || (*in.Status != "active" && *in.Status != "ended") {
@@ -220,8 +218,7 @@ func (h *productHandler) setOrder(w http.ResponseWriter, r *http.Request) {
 	var in struct {
 		Ordered *bool `json:"ordered"`
 	}
-	if fields, ok := decodeJSON(w, r, &in, true); !ok {
-		writeValidation(w, fields)
+	if !readJSON(w, r, &in, true) {
 		return
 	}
 	if in.Ordered == nil {
