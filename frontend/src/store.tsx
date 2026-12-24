@@ -6,6 +6,7 @@ import { createContext, useCallback, useContext, useState, type ReactNode } from
 import { api, download, type ApiStocktake, type ApiError, type ApiResult, type ApiMovement, type ApiProduct } from './api/client';
 import { authConfigFromEnv, buildLogoutUrl, clearToken, rememberReturnPath, startLogin } from './auth/auth.ts';
 import { clearDraft } from './stocktakeDraft';
+import { clearBulkDraft } from './bulkMoveDraft';
 import { iconForInput } from './productIcons';
 import { isLow } from './stockLevel';
 import { checkProductLimits, parseCount } from './productLimits';
@@ -396,8 +397,9 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       setMovements([]);
       setShopName(null);
       setNextBeforeId(null);
-      // 棚卸しの控えた数も消す（同じ端末をほかの人が使うときのため）
+      // 棚卸しの控えた数・まとめて入出荷の控えたリストも消す（同じ端末をほかの人が使うときのため）
       clearDraft(sessionStorage);
+      clearBulkDraft(sessionStorage);
       // cognito なら Cognito のセッションも終わらせる（戻り先は /）。dev は呼んだ側（Layout）が / へ移す
       if (authConfig.mode === 'cognito') globalThis.location.assign(buildLogoutUrl(authConfig));
     },

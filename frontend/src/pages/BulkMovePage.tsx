@@ -2,8 +2,11 @@
 // 全部か、1つも記録しない（1行でもエラーなら記録しない）
 // 2026-11-28（講師の指摘 4）：全部の商品を並べるのをやめ、探して追加した商品だけにした。確定の前に行を削除できる
 // 2026-12-07（講師の指摘 3 回目）：出荷だけでなく、入荷・破損もまとめて記録できるようにした。1 回は 1 つの種類と 1 つの日付
-import { useState } from 'react';
+// ログインの期限切れで［ログインし直す］を押しても消えないよう、このタブの中に控えて、戻ったら元に戻す（2026-12-24。bulkMoveDraft.ts）
+import { useEffect, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
+import { isLeavingForLogin } from '../auth/auth.ts';
+import { clearBulkDraft, loadBulkDraft, saveBulkDraft, type BulkMoveDraft } from '../bulkMoveDraft';
 import { isOutgoing, KIND_REQUIRED_MESSAGE, MOVE_KIND_LABEL, MOVE_KIND_ORDER, parseCount, useStore, type BulkLine, type MoveKind } from '../store';
 import { cheer } from '../components/Illust';
 import { jstDaysAgo, jstToday } from '../jst';
@@ -36,18 +39,40 @@ export default function BulkMovePage() {
   const navigate = useNavigate();
   const active = products.filter((p) => p.active).sort((a, b) => a.code.localeCompare(b.code));
 
+  // 控えたリストがあれば、開いたときに 1 回だけ元に戻す
+  const [restored] = useState<BulkMoveDraft | null>(() => loadBulkDraft(sessionStorage, new Set(active.map((p) => p.id))));
   // 初めは何も選ばない（入出荷の画面と同じ。慣れで押して反対の記録をしないように。#36）
-  const [kind, setKind] = useState<MoveKind | null>(null);
-  const [date, setDate] = useState(jstToday());
-  const [note, setNote] = useState('');
+  const [kind, setKind] = useState<MoveKind | null>(restored?.kind ?? null);
+  const [date, setDate] = useState(restored?.date ?? jstToday());
+  const [note, setNote] = useState(restored?.note ?? '');
   const [query, setQuery] = useState('');
   // 記録するリスト（追加した順）
-  const [list, setList] = useState<ListRow[]>([]);
+  const [list, setList] = useState<ListRow[]>(restored?.list ?? []);
   const [rowErrors, setRowErrors] = useState<Record<number, string>>({});
   const [message, setMessage] = useState('');
   const [confirmLines, setConfirmLines] = useState<BulkLine[] | null>(null);
   // 二度押しで二重に記録しない（業務ルール 6 章。#46 で共通のフックにした）
   const { busy, run } = useSubmitting();
+  // 元に戻したことのお知らせ（エラーの赤とは分ける）
+  const restoredNote = restored ? `前に入れた ${restored.list.length} 件の商品を元に戻しました。在庫が変わった商品は、確かめるときにお知らせします` : '';
+  // 記録できたあとは控えない
+  const done = useRef(false);
+
+  // 入れるたびに控える。商品がまだ読めていないとき（ログイン切れで読み込みが失敗したときなど）は、
+  // 控えを空のリストで上書きしない（読み直したあとで元に戻せるように）
+  const hasProducts = active.length > 0;
+  useEffect(() => {
+    if (done.current || !hasProducts) return;
+    saveBulkDraft(sessionStorage, { kind, date, note, list });
+  }, [kind, date, note, list, hasProducts]);
+  // メニューなどでほかの画面へ移ったら控えを消す（この画面には離れるときの確認がないので、次に開いたときに前のリストを出さない）
+  // ［ログインし直す］で移るときと再読み込みは、ページごと読み直すのでここは通らず、控えが残る
+  useEffect(
+    () => () => {
+      if (!isLeavingForLogin()) clearBulkDraft(sessionStorage);
+    },
+    [],
+  );
 
   const outgoing = kind !== null && isOutgoing(kind);
   const label = kind ? MOVE_KIND_LABEL[kind] : '';
@@ -123,6 +148,8 @@ export default function BulkMovePage() {
       setConfirmLines(null);
       return;
     }
+    done.current = true;
+    clearBulkDraft(sessionStorage);
     navigate('/products', { state: { message: `${r.count} 件の${label}を記録しました（${note.trim() || 'メモなし'}）。${cheer(kind)}` } });
   }
   if (confirmLines) {
@@ -156,6 +183,7 @@ export default function BulkMovePage() {
       <h1>まとめて入出荷</h1>
       <p className="lead">種類と日付を選び、商品を探して追加し、数を入れてください。閉店後の販売分・届いた荷物・破損をまとめて記録できます。</p>
       {message && <p className="error-summary" role="alert">{message}</p>}
+      {restoredNote && <p className="hint" role="status">{restoredNote}</p>}
 
       <fieldset className="field">
         <legend>種類<span className="req">必須</span></legend>
