@@ -1,9 +1,12 @@
 // S10 棚卸し（2026-12-03。設計書 docs/superpowers/specs/2026-12-03-stocktake-design.md）
 // 月末に販売中の商品を全部数え、数えた数を入れる → 確かめる → 確定。ズレのある商品だけ在庫を数えた数にする。
 // 数えている途中の数はサーバーに保存しないので、入れた数があるまま離れるときは確認を出す
+// ログインの期限切れで［ログインし直す］を押しても消えないよう、このタブの中に控えて、戻ったら元に戻す（2026-12-24。stocktakeDraft.ts）
 import { useEffect, useRef, useState } from 'react';
 import { Link, useBlocker, useNavigate } from 'react-router-dom';
 import { LIMITS, parseCount, useStore, type Product } from '../store';
+import { isLeavingForLogin } from '../auth/auth.ts';
+import { clearDraft, loadDraft, saveDraft, type StocktakeDraft } from '../stocktakeDraft';
 import { jstDaysAgo, jstToday } from '../jst';
 import { signedCount as signed, signedYen } from '../signed';
 import { matchesQuery } from '../productSearch';
@@ -20,18 +23,26 @@ export default function StocktakePage() {
   const active = products.filter((p) => p.active).sort((a, b) => a.code.localeCompare(b.code));
 
   const today = jstToday();
-  const [date, setDate] = useState(today);
+  // 控えた数があれば、開いたときに 1 回だけ元に戻す
+  const [restored] = useState<StocktakeDraft | null>(() => loadDraft(sessionStorage, new Set(active.map((p) => p.id))));
+  const [date, setDate] = useState(restored?.date ?? today);
   const [query, setQuery] = useState('');
   // 商品の番号 → 入れた数（文字のまま）
-  const [counts, setCounts] = useState<Record<number, string>>({});
+  const [counts, setCounts] = useState<Record<number, string>>(restored?.counts ?? {});
   // 商品の番号 → 数を入れたときの帳簿の数（最終点検の指摘 I-1）。読み直しで帳簿が変わっても、数えたときの値でズレを出す
-  const [bookAt, setBookAt] = useState<Record<number, number>>({});
+  const [bookAt, setBookAt] = useState<Record<number, number>>(restored?.bookAt ?? {});
   // 商品の番号 → 原因のメモ
-  const [notes, setNotes] = useState<Record<number, string>>({});
+  const [notes, setNotes] = useState<Record<number, string>>(restored?.notes ?? {});
   // 棚卸し全体のメモ（DB の stocktakes.note。2026-12-07 に画面に出した。講師の指摘 3 回目 ⑦）
-  const [stocktakeNote, setStocktakeNote] = useState('');
+  const [stocktakeNote, setStocktakeNote] = useState(restored?.stocktakeNote ?? '');
   const [rowErrors, setRowErrors] = useState<Record<number, string>>({});
   const [message, setMessage] = useState('');
+  // 元に戻したことのお知らせ（エラーの赤とは分ける）
+  const [restoredNote] = useState(() => {
+    if (!restored) return '';
+    const n = Object.values(restored.counts).filter((v) => v.trim() !== '').length;
+    return `前に入れた ${n} 件の数を元に戻しました。帳簿の数が変わった商品は、確定のときにお知らせします`;
+  });
   const [confirming, setConfirming] = useState(false);
   // 二度押しで二重に確定しない（#46 で共通のフックにした）
   const { busy, run } = useSubmitting();
@@ -51,13 +62,23 @@ export default function StocktakePage() {
   const blocker = useBlocker(({ currentLocation, nextLocation }) => dirty && !done.current && currentLocation.pathname !== nextLocation.pathname);
   useEffect(() => {
     if (blocker.state !== 'blocked') return;
-    if (window.confirm(LEAVE_MESSAGE)) blocker.proceed();
-    else blocker.reset();
+    if (window.confirm(LEAVE_MESSAGE)) {
+      // 自分で離れると決めたので、控えも消す（次に開いたときに戻さない）
+      clearDraft(sessionStorage);
+      blocker.proceed();
+    } else blocker.reset();
   }, [blocker]);
-  // 再読み込み・タブを閉じるとき
+  // 入れるたびに控える（確定できたあとは控えない）
+  useEffect(() => {
+    if (done.current) return;
+    saveDraft(sessionStorage, { date, counts, bookAt, notes, stocktakeNote });
+  }, [date, counts, bookAt, notes, stocktakeNote]);
+  // 再読み込み・タブを閉じるとき（［ログインし直す］で移るときは、控えてあるので確認を出さない）
   useEffect(() => {
     if (!dirty) return;
-    const onBeforeUnload = (e: BeforeUnloadEvent) => e.preventDefault();
+    const onBeforeUnload = (e: BeforeUnloadEvent) => {
+      if (!isLeavingForLogin()) e.preventDefault();
+    };
     window.addEventListener('beforeunload', onBeforeUnload);
     return () => window.removeEventListener('beforeunload', onBeforeUnload);
   }, [dirty]);
@@ -106,6 +127,7 @@ export default function StocktakePage() {
     const r = result.value;
     if (r.ok) {
       done.current = true;
+      clearDraft(sessionStorage);
       navigate(`/stocktakes/${r.id}`, { state: { message: '棚卸しを記録しました' } });
       return;
     }
@@ -208,6 +230,7 @@ export default function StocktakePage() {
       <img className="stocktake-illust" src="/illust/stocktake.webp" alt="" width={320} height={175} />
       <h1>棚卸し</h1>
       <p className="lead">棚を回りながら、数えた数を入れてください。空のままの商品は「数えていない」として、在庫を変えません。</p>
+      {restoredNote && <p className="hint" role="status">{restoredNote}</p>}
       {message && <p className="error-summary" role="alert">{message}</p>}
       <div className="bulk-head">
         <div className="field">

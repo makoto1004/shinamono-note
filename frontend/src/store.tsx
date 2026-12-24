@@ -4,7 +4,8 @@
 // ログインは、本番は AWS Cognito（VITE_AUTH_MODE=cognito）、開発用は押すだけ（dev）
 import { createContext, useCallback, useContext, useState, type ReactNode } from 'react';
 import { api, download, type ApiStocktake, type ApiError, type ApiResult, type ApiMovement, type ApiProduct } from './api/client';
-import { authConfigFromEnv, buildLogoutUrl, clearToken, startLogin } from './auth/auth.ts';
+import { authConfigFromEnv, buildLogoutUrl, clearToken, rememberReturnPath, startLogin } from './auth/auth.ts';
+import { clearDraft } from './stocktakeDraft';
 import { iconForInput } from './productIcons';
 import { isLow } from './stockLevel';
 import { checkProductLimits, parseCount } from './productLimits';
@@ -378,7 +379,11 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     loggedIn,
     devMode: authConfig.mode === 'dev',
     login() {
-      if (authConfig.mode === 'cognito') void startLogin(authConfig);
+      if (authConfig.mode === 'cognito') {
+        // 期限切れで押したときは、ログインのあと同じ画面へ戻る（棚卸しの控えた数を元に戻すため。2026-12-24）
+        if (loggedIn) rememberReturnPath(globalThis.location.pathname);
+        void startLogin(authConfig);
+      }
       else signedIn();
     },
     signedIn,
@@ -391,6 +396,8 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       setMovements([]);
       setShopName(null);
       setNextBeforeId(null);
+      // 棚卸しの控えた数も消す（同じ端末をほかの人が使うときのため）
+      clearDraft(sessionStorage);
       // cognito なら Cognito のセッションも終わらせる（戻り先は /）。dev は呼んだ側（Layout）が / へ移す
       if (authConfig.mode === 'cognito') globalThis.location.assign(buildLogoutUrl(authConfig));
     },
