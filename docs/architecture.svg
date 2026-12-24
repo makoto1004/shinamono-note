@@ -1,0 +1,115 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1500" height="900" viewBox="0 0 1500 900" font-family="'Yu Gothic UI','Meiryo','Noto Sans JP',sans-serif">
+  <defs>
+    <marker id="a" markerWidth="12" markerHeight="12" refX="10" refY="6" orient="auto"><path d="M0,0 L12,6 L0,12 z" fill="#444"/></marker>
+  </defs>
+  <rect width="1500" height="900" fill="#ffffff"/>
+  <text x="750" y="48" font-size="30" font-weight="bold" text-anchor="middle" fill="#222">mise &amp; しなものノート　AWS 構成図</text>
+  <text x="750" y="78" font-size="18" text-anchor="middle" fill="#555">東京リージョン（ap-northeast-1）・Lightsail 1 台に Docker で載せる構成</text>
+
+  <!-- 使う人 -->
+  <rect x="30" y="130" width="230" height="120" rx="12" fill="#f3f3f3" stroke="#555" stroke-width="2"/>
+  <text x="145" y="170" font-size="22" font-weight="bold" text-anchor="middle">使う人</text>
+  <text x="145" y="202" font-size="18" text-anchor="middle">店主・スタッフ</text>
+  <text x="145" y="228" font-size="18" text-anchor="middle">（スマホ・PC のブラウザ）</text>
+
+  <!-- DNS -->
+  <rect x="30" y="330" width="230" height="110" rx="12" fill="#eef4fb" stroke="#2f6db5" stroke-width="2"/>
+  <text x="145" y="368" font-size="22" font-weight="bold" text-anchor="middle">DNS（Vercel）</text>
+  <text x="145" y="400" font-size="17" text-anchor="middle">A レコード 1 行で</text>
+  <text x="145" y="424" font-size="17" text-anchor="middle">固定 IP に向ける</text>
+
+  <!-- 開発PC -->
+  <rect x="30" y="600" width="230" height="170" rx="12" fill="#f3f3f3" stroke="#555" stroke-width="2"/>
+  <text x="145" y="636" font-size="22" font-weight="bold" text-anchor="middle">開発者の PC</text>
+  <text x="145" y="668" font-size="17" text-anchor="middle">build.ps1 で画面と API を</text>
+  <text x="145" y="692" font-size="17" text-anchor="middle">ビルドして tar.gz にまとめる</text>
+  <text x="145" y="724" font-size="17" text-anchor="middle">→ S3（一時置き場・署名付き</text>
+  <text x="145" y="748" font-size="17" text-anchor="middle">URL）→ ブラウザの SSH で展開</text>
+
+  <!-- Lightsail -->
+  <rect x="320" y="110" width="650" height="700" rx="16" fill="#fff8ee" stroke="#e08a00" stroke-width="3"/>
+  <text x="345" y="146" font-size="24" font-weight="bold" fill="#8a4f00">AWS Lightsail（Ubuntu・月 7 ドル・固定 IP）</text>
+  <text x="345" y="174" font-size="17" fill="#555">ファイアウォール：80・443 だけ開ける／SSH はブラウザ SSH だけ／5432・8080 は閉じる</text>
+
+  <rect x="345" y="195" width="600" height="300" rx="12" fill="#ffffff" stroke="#0b7285" stroke-width="2"/>
+  <text x="365" y="227" font-size="20" font-weight="bold" fill="#0b7285">Docker Compose（db・api・caddy の 3 つ）</text>
+
+  <rect x="360" y="260" width="170" height="150" rx="10" fill="#e3f6f8" stroke="#0b7285" stroke-width="2"/>
+  <text x="445" y="292" font-size="22" font-weight="bold" text-anchor="middle">Caddy</text>
+  <text x="445" y="320" font-size="16" text-anchor="middle">https を自動で取得</text>
+  <text x="445" y="344" font-size="16" text-anchor="middle">画面（React）を配信</text>
+  <text x="445" y="368" font-size="16" text-anchor="middle">/api/ は API へ中継</text>
+  <text x="445" y="392" font-size="16" text-anchor="middle">守りのヘッダーを付ける</text>
+
+  <rect x="565" y="260" width="200" height="150" rx="10" fill="#e3f6f8" stroke="#0b7285" stroke-width="2"/>
+  <text x="665" y="292" font-size="22" font-weight="bold" text-anchor="middle">API（Go）</text>
+  <text x="665" y="320" font-size="16" text-anchor="middle">通行証（JWT）を確認</text>
+  <text x="665" y="344" font-size="16" text-anchor="middle">在庫・履歴・売上の処理</text>
+  <text x="665" y="368" font-size="16" text-anchor="middle">/api/health（監視用）</text>
+  <text x="665" y="392" font-size="16" text-anchor="middle">メール通知・AI 呼び出し</text>
+
+  <rect x="800" y="260" width="130" height="150" rx="10" fill="#e3f6f8" stroke="#0b7285" stroke-width="2"/>
+  <text x="865" y="292" font-size="22" font-weight="bold" text-anchor="middle">DB</text>
+  <text x="865" y="320" font-size="16" text-anchor="middle">PostgreSQL 17</text>
+  <text x="865" y="344" font-size="16" text-anchor="middle">外には出さず</text>
+  <text x="865" y="368" font-size="16" text-anchor="middle">API からだけ</text>
+  <text x="865" y="392" font-size="16" text-anchor="middle">つながる</text>
+
+  <line x1="530" y1="335" x2="563" y2="335" stroke="#444" stroke-width="2.5" marker-end="url(#a)"/>
+  <line x1="765" y1="335" x2="798" y2="335" stroke="#444" stroke-width="2.5" marker-end="url(#a)"/>
+  <text x="645" y="452" font-size="16" text-anchor="middle" fill="#555">Docker のボリュームにデータを保存</text>
+
+  <!-- cron -->
+  <rect x="345" y="520" width="600" height="130" rx="12" fill="#ffffff" stroke="#7a5c00" stroke-width="2"/>
+  <text x="365" y="550" font-size="20" font-weight="bold" fill="#7a5c00">サーバーの cron（毎日の定期作業）</text>
+  <text x="365" y="582" font-size="18">・毎晩 日本時間 3:00　backup.sh → DB を書き出して ~/backups（7 日分）</text>
+  <text x="365" y="610" font-size="18">・毎朝 日本時間 7:00　notify.sh → 残り少ない商品をメールで知らせる</text>
+  <text x="365" y="638" font-size="17" fill="#555">失敗しても cron は知らせないので、週 1 回ログを見る運用</text>
+
+  <rect x="345" y="670" width="600" height="110" rx="12" fill="#ffffff" stroke="#7a5c00" stroke-width="2"/>
+  <text x="365" y="702" font-size="20" font-weight="bold" fill="#7a5c00">Lightsail の自動スナップショット（毎日・7 日分）</text>
+  <text x="365" y="734" font-size="18">ディスクまるごとの控え。サーバーが壊れたら、</text>
+  <text x="365" y="760" font-size="18">スナップショットから新しいサーバーを作って戻す</text>
+
+  <!-- Cognito -->
+  <rect x="1060" y="120" width="410" height="120" rx="12" fill="#fdeef0" stroke="#c0392b" stroke-width="2"/>
+  <text x="1265" y="156" font-size="22" font-weight="bold" text-anchor="middle">Amazon Cognito（ログイン）</text>
+  <text x="1265" y="188" font-size="17" text-anchor="middle">ユーザープール・認可コード＋PKCE</text>
+  <text x="1265" y="212" font-size="17" text-anchor="middle">自分で登録はできない（管理者だけが追加）</text>
+
+  <!-- Claude -->
+  <rect x="1060" y="290" width="410" height="100" rx="12" fill="#f3eefb" stroke="#6c3fb5" stroke-width="2"/>
+  <text x="1265" y="326" font-size="22" font-weight="bold" text-anchor="middle">Claude API（Anthropic）</text>
+  <text x="1265" y="358" font-size="17" text-anchor="middle">棚卸しのズレの原因の候補を出す（回数・料金に上限）</text>
+
+  <!-- SES -->
+  <rect x="1060" y="440" width="410" height="100" rx="12" fill="#eaf7ee" stroke="#2e8b57" stroke-width="2"/>
+  <text x="1265" y="476" font-size="22" font-weight="bold" text-anchor="middle">Amazon SES → メール</text>
+  <text x="1265" y="508" font-size="17" text-anchor="middle">毎朝の「残り少ない商品」の知らせ</text>
+
+  <!-- 監視 -->
+  <rect x="1060" y="590" width="410" height="190" rx="12" fill="#eaf7ee" stroke="#2e8b57" stroke-width="2"/>
+  <text x="1265" y="626" font-size="22" font-weight="bold" text-anchor="middle">監視 → メールで通知</text>
+  <text x="1265" y="662" font-size="17" text-anchor="middle">UptimeRobot（外から 5 分ごとに</text>
+  <text x="1265" y="686" font-size="17" text-anchor="middle">/api/health を確認）</text>
+  <text x="1265" y="722" font-size="17" text-anchor="middle">Lightsail アラーム（サーバー停止・</text>
+  <text x="1265" y="746" font-size="17" text-anchor="middle">CPU 高負荷）</text>
+
+  <!-- 矢印 -->
+  <line x1="145" y1="250" x2="145" y2="328" stroke="#444" stroke-width="2.5" marker-end="url(#a)"/>
+  <text x="155" y="296" font-size="15" fill="#555">名前を調べる</text>
+  <path d="M260,200 L295,200 L295,335 L358,335" stroke="#444" stroke-width="2.5" fill="none" marker-end="url(#a)"/>
+  <text x="256" y="290" font-size="15" fill="#555">https</text>
+  <path d="M260,690 L318,690" stroke="#444" stroke-width="2.5" fill="none" marker-end="url(#a)"/>
+  <text x="30" y="800" font-size="15" fill="#555">更新のたびに送って展開する</text>
+
+  <path d="M945,235 L1058,185" stroke="#c0392b" stroke-width="2.5" fill="none" marker-end="url(#a)"/>
+  <text x="975" y="262" font-size="15" fill="#c0392b">鍵の確認</text>
+  <path d="M945,335 L1058,340" stroke="#6c3fb5" stroke-width="2.5" fill="none" marker-end="url(#a)"/>
+  <path d="M945,570 L1000,570 L1000,490 L1058,490" stroke="#2e8b57" stroke-width="2.5" fill="none" marker-end="url(#a)"/>
+  <text x="1005" y="545" font-size="15" fill="#2e8b57">送信</text>
+  <path d="M1058,690 L974,690" stroke="#2e8b57" stroke-width="2.5" fill="none" marker-end="url(#a)"/>
+  <text x="982" y="680" font-size="15" fill="#2e8b57">確認</text>
+  <text x="750" y="868" font-size="16" text-anchor="middle" fill="#666">ログインは、画面が Cognito のログイン画面へ移り、受け取った通行証を API に送る。API は Cognito の公開鍵で通行証を確かめる。</text>
+</svg>
+
