@@ -83,8 +83,7 @@ func checkBusinessDate(f map[string]string, key string, v *string) {
 // POST /api/stock-movements/bulk
 func (h *movementHandler) bulkMove(w http.ResponseWriter, r *http.Request) {
 	var in bulkCreate
-	if fields, ok := decodeJSON(w, r, &in, false); !ok {
-		writeValidation(w, fields)
+	if !readJSON(w, r, &in, false) {
 		return
 	}
 	if fields := in.validate(); len(fields) > 0 {

@@ -279,8 +279,7 @@ func (in *productCreate) validate() map[string]string {
 // POST /api/products
 func (h *productHandler) create(w http.ResponseWriter, r *http.Request) {
 	var in productCreate
-	if fields, ok := decodeJSON(w, r, &in, false); !ok {
-		writeValidation(w, fields)
+	if !readJSON(w, r, &in, false) {
 		return
 	}
 	if fields := in.validate(); len(fields) > 0 {
@@ -327,16 +326,40 @@ func (h *productHandler) create(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusCreated, p)
 }
 
-// 送られた JSON を読む。読めないときは項目ごとの理由を返す
+// 送られた JSON を読む（中身は maxBodyBytes まで）。読めないときは返事を書いて false を返す
 // strict が true なら、決まっていない項目が送られたらエラーにする
-func decodeJSON(w http.ResponseWriter, r *http.Request, v any, strict bool) (map[string]string, bool) {
-	r.Body = http.MaxBytesReader(w, r.Body, 64<<10) // 64KB まで
+func readJSON(w http.ResponseWriter, r *http.Request, v any, strict bool) bool {
+	return readJSONLimit(w, r, v, strict, maxBodyBytes)
+}
+
+// 中身の大きさの上限を決めて読む（棚卸しは件数が多いので大きくする。2026-12-24）
+// 上限を超えたら 413 と分けて送る案内、形がちがえば 422 と項目ごとの理由を返す
+func readJSONLimit(w http.ResponseWriter, r *http.Request, v any, strict bool, limit int64) bool {
+	fields, tooLarge := decodeJSON(w, r, v, strict, limit)
+	if tooLarge {
+		writeError(w, http.StatusRequestEntityTooLarge, "TOO_LARGE", "送る内容が大きすぎます。商品を分けて、何回かに分けて記録してください", nil)
+		return false
+	}
+	if fields != nil {
+		writeValidation(w, fields)
+		return false
+	}
+	return true
+}
+
+// 読めたら (nil, false)。上限を超えたら (nil, true)。形がちがえば項目ごとの理由を返す
+func decodeJSON(w http.ResponseWriter, r *http.Request, v any, strict bool, limit int64) (map[string]string, bool) {
+	r.Body = http.MaxBytesReader(w, r.Body, limit)
 	dec := json.NewDecoder(r.Body)
 	if strict {
 		dec.DisallowUnknownFields()
 	}
 	err := dec.Decode(v)
 	if err == nil {
+		return nil, false
+	}
+	var tooLarge *http.MaxBytesError
+	if errors.As(err, &tooLarge) {
 		return nil, true
 	}
 	var typeErr *json.UnmarshalTypeError

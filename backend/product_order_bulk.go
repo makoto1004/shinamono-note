@@ -42,8 +42,7 @@ func (in *orderBulkCreate) validate() map[string]string {
 
 func (h *productHandler) orderBulk(w http.ResponseWriter, r *http.Request) {
 	var in orderBulkCreate
-	if fields, ok := decodeJSON(w, r, &in, true); !ok {
-		writeValidation(w, fields)
+	if !readJSON(w, r, &in, true) {
 		return
 	}
 	if fields := in.validate(); len(fields) > 0 {
