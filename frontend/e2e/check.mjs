@@ -112,6 +112,29 @@ try {
   await go(page, '/history?product=1');
   check('エラーのときは記録されない', (await page.locator('.history-item.out').count()) === 1);
 
+  // 4c. 控え（2026-12-25）：ログインし直したあと商品の読み込みが 401 で失敗しても、控えを空で上書きしない
+  //    （商品が 0 件のまま画面を開くと、戻せる商品がなく「数が空」として控えを消していた。棚卸し・まとめての両方）
+  await page.evaluate(() => {
+    const now = Date.now();
+    sessionStorage.setItem('stocktake_draft', JSON.stringify({ savedAt: now, draft: { date: '2026-12-25', counts: { 1: '5' }, bookAt: {}, notes: {}, stocktakeNote: '' } }));
+    sessionStorage.setItem('bulk_move_draft', JSON.stringify({ savedAt: now, draft: { kind: 'out', date: '2026-12-25', note: '', list: [{ productId: 1, quantityText: '2' }] } }));
+  });
+  const isProductList = (url, request) => request.method() === 'GET' && new URL(url).pathname === '/api/products';
+  const failProducts = (route) => (isProductList(route.request().url(), route.request()) ? route.fulfill({ status: 401, contentType: 'application/json', body: '{}' }) : route.continue());
+  await page.route('**/api/products**', failProducts);
+  await page.reload();
+  await login(page);
+  await go(page, '/stocktake');
+  await page.waitForTimeout(500);
+  check('商品の読み込みが 401 でも、棚卸しの控えは残る', (await page.evaluate(() => sessionStorage.getItem('stocktake_draft'))) !== null);
+  await go(page, '/moves/bulk');
+  await page.waitForTimeout(500);
+  check('商品の読み込みが 401 でも、まとめての控えは残る', (await page.evaluate(() => sessionStorage.getItem('bulk_move_draft'))) !== null);
+  await page.unroute('**/api/products**', failProducts);
+  await page.evaluate(() => { sessionStorage.removeItem('stocktake_draft'); sessionStorage.removeItem('bulk_move_draft'); });
+  await page.reload();
+  await login(page);
+
   // 5. S7：2 行を記録 → 一覧にお知らせ、在庫が減る
   await go(page, '/moves/bulk');
   check('ほかの画面へ移ったあとは控えが消え、リストは空・お知らせも出ない', (await page.locator('.bulk-list .bulk-row').count()) === 0 && (await page.getByText('元に戻しました').count()) === 0);
