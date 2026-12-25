@@ -67,9 +67,15 @@ export default function BulkMovePage() {
   }, [kind, date, note, list, hasProducts]);
   // メニューなどでほかの画面へ移ったら控えを消す（この画面には離れるときの確認がないので、次に開いたときに前のリストを出さない）
   // ［ログインし直す］で移るときと再読み込みは、ページごと読み直すのでここは通らず、控えが残る
+  // 商品が 1 件も読めていなかったときは消さない（リストを見せていないので、捨てる理由がない。
+  // 開発中の StrictMode が画面を 1 回閉じて開き直すときにも、控えが消えないように。2026-12-25）
+  const hadProducts = useRef(false);
+  useEffect(() => {
+    hadProducts.current = hasProducts;
+  }, [hasProducts]);
   useEffect(
     () => () => {
-      if (!isLeavingForLogin()) clearBulkDraft(sessionStorage);
+      if (!isLeavingForLogin() && hadProducts.current) clearBulkDraft(sessionStorage);
     },
     [],
   );

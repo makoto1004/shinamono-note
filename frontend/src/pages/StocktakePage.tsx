@@ -69,10 +69,13 @@ export default function StocktakePage() {
     } else blocker.reset();
   }, [blocker]);
   // 入れるたびに控える（確定できたあとは控えない）
+  // 商品が 1 件も読めていないとき（ログインし直したあとの読み込みが 401 など）は控えに触らない。
+  // 数が空に見えるだけなので、ここで控えると前に入れた数を消してしまう（2026-12-25）
+  const hasProducts = active.length > 0;
   useEffect(() => {
-    if (done.current) return;
+    if (done.current || !hasProducts) return;
     saveDraft(sessionStorage, { date, counts, bookAt, notes, stocktakeNote });
-  }, [date, counts, bookAt, notes, stocktakeNote]);
+  }, [date, counts, bookAt, notes, stocktakeNote, hasProducts]);
   // 再読み込み・タブを閉じるとき（［ログインし直す］で移るときは、控えてあるので確認を出さない）
   useEffect(() => {
     if (!dirty) return;
